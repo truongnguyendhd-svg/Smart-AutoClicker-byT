@@ -151,6 +151,10 @@ class FixEventChildrenCopyViewModel @Inject constructor(
             event.actions.forEach { action ->
                 add(getActionMissingReferencesUseCase(action, resultingEvents).toFixCopyUiItem(context))
             }
+            // The actions of the "if false" branch can have missing references as well
+            event.actionsFalse.forEach { action ->
+                add(getActionMissingReferencesUseCase(action, resultingEvents).toFixCopyUiItem(context))
+            }
         }
     }
 }

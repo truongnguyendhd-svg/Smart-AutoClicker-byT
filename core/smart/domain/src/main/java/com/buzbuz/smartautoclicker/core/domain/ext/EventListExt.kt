@@ -33,6 +33,10 @@ fun List<Event>.getAllCounterNames(): Set<String> = buildSet {
         event.actions.forEach { action ->
             if (action is ChangeCounter) add(action.counterName)
         }
+
+        event.actionsFalse.forEach { action ->
+            if (action is ChangeCounter) add(action.counterName)
+        }
     }
 }
 

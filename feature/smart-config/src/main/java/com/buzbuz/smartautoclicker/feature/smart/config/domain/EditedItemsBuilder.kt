@@ -130,7 +130,8 @@ class EditedItemsBuilder internal constructor(
                 eventCopyConditionIdMap[conditionOrig.id] = conditionCopy.id
                 conditionCopy
             },
-            actions = from.actions.map { createNewActionFrom(it, eventId) }
+            actions = from.actions.map { createNewActionFrom(it, eventId) },
+            actionsFalse = from.actionsFalse.map { createNewActionFrom(it, eventId) }
         ).also { eventCopyConditionIdMap.clear() }
     }
 

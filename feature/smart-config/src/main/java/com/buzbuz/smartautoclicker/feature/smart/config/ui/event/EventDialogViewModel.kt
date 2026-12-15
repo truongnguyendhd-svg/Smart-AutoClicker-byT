@@ -129,6 +129,16 @@ class EventDialogViewModel @Inject constructor(
         }
     }
 
+    /** Start the edition of the "if true" actions of the edited event, before opening the actions overlay. */
+    fun startTrueActionsEdition() {
+        editionRepository.startTrueActionsEdition()
+    }
+
+    /** Start the edition of the "if false" actions of the edited event, before opening the actions overlay. */
+    fun startFalseActionsEdition() {
+        editionRepository.startFalseActionsEdition()
+    }
+
     fun toggleKeepDetectingState() {
         updateEditedEvent { oldValue ->
             if (oldValue is ScreenEvent) oldValue.copy(keepDetecting = !oldValue.keepDetecting)
@@ -236,6 +246,7 @@ class EventDialogViewModel @Inject constructor(
             else -> cooldownMs
         }.toString(),
         actionsItems = actions.toActionsChildrenItem(),
+        actionsFalseItems = actionsFalse.toActionsChildrenItem(),
         imageConditionsItems = conditions.map { condition ->
             condition.toUiScreenCondition(
                 context = context,

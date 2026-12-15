@@ -27,6 +27,7 @@ import com.buzbuz.smartautoclicker.core.common.actions.text.findCounterReference
 import com.buzbuz.smartautoclicker.core.common.actions.text.replaceCounterReferences
 import com.buzbuz.smartautoclicker.core.common.actions.utils.getPauseDurationMs
 import com.buzbuz.smartautoclicker.core.domain.model.counter.CounterOperationValue
+import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.action.Intent
 import com.buzbuz.smartautoclicker.core.domain.model.action.Click
 import com.buzbuz.smartautoclicker.core.domain.model.action.Pause
@@ -93,14 +94,17 @@ internal class ActionExecutor(
      *
      * @param event the event to execute the actions of.
      * @param results the results of the conditions detection for this event, if any.
+     * @param actions the actions to execute. Defaults to the "if true" actions of the event; the "if false" ones
+     * are provided when the event conditions are not fulfilled.
      * @param onHoldDurationElapsed called when the time of the [Hold.ForDuration] of the held pointer has elapsed.
      */
     suspend fun executeActions(
         event: Event,
         results: ConditionsResults? = null,
+        actions: List<Action> = event.actions,
         onHoldDurationElapsed: suspend () -> Unit = {},
     ) {
-        event.actions.forEach { action ->
+        actions.forEach { action ->
             if (isHeldDurationElapsed()) onHoldDurationElapsed()
 
             when (action) {

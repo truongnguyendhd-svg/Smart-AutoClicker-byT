@@ -37,6 +37,7 @@ internal class TriggerEventsEditor(
     override fun copyEventWithNewChildren(
         event: TriggerEvent,
         conditions: List<TriggerCondition>,
-        actions: List<Action>
-    ): TriggerEvent = event.copy(conditions = conditions, actions = actions)
+        actions: List<Action>,
+        falseActions: List<Action>,
+    ): TriggerEvent = event.copy(conditions = conditions, actions = actions, actionsFalse = falseActions)
 }

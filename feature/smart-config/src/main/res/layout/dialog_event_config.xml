@@ -138,7 +138,7 @@
                         android:layout_height="wrap_content"
                         android:background="@color/event_actions_color"
                         android:paddingVertical="@dimen/margin_vertical_small"
-                        android:text="@string/menu_item_title_actions"/>
+                        android:text="@string/menu_item_title_actions_true"/>
 
                     <FrameLayout
                         android:id="@+id/layout_actions_selector"
@@ -161,6 +161,56 @@
 
                     </FrameLayout>
 
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_actions_false"
+                style="@style/AppTheme.Widget.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/margin_vertical_large"
+                android:minHeight="@dimen/item_height"
+                app:strokeColor="@color/event_actions_color"
+                app:strokeWidth="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginBottom="@dimen/margin_vertical_default">
+
+                    <com.google.android.material.textview.MaterialTextView
+                        style="@style/AppTheme.TextAppearance.CardTitle.Event"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@color/event_actions_color"
+                        android:paddingVertical="@dimen/margin_vertical_small"
+                        android:text="@string/menu_item_title_actions_false"/>
+
+                    <FrameLayout
+                        android:id="@+id/layout_actions_false_selector"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default">
+
+                        <include layout="@layout/include_field_event_children"
+                            android:id="@+id/field_actions_false_selector"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginVertical="@dimen/margin_vertical_default"
+                            android:visibility="gone"
+                            tools:visibility="visible"/>
+
+                        <include layout="@layout/include_field_selector"
+                            android:id="@+id/field_empty_actions_false_selector"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginVertical="@dimen/margin_vertical_default" />
+
+                    </FrameLayout>
 
                 </LinearLayout>
 

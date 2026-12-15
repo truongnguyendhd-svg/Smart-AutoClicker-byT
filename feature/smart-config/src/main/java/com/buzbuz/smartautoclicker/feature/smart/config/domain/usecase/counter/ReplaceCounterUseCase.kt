@@ -46,7 +46,8 @@ class ReplaceCounterUseCase @Inject constructor(
         editionRepository.editionState.getAllEditedEvents().forEach { event ->
             editionRepository.startEventEdition(event)
             event.conditions.forEach { condition -> condition.replaceCounter(from, to) }
-            event.actions.forEach { action -> action.replaceCounter(from, to) }
+            // The actions of both branches of the event can reference counters
+            (event.actions + event.actionsFalse).forEach { action -> action.replaceCounter(from, to) }
             editionRepository.upsertEditedEvent()
         }
     }

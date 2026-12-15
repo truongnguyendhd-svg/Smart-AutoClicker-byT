@@ -138,7 +138,7 @@ class EventCopyViewModel @Inject constructor(
             is ScreenEvent -> EventCopyItem.EventItem.Image(
                 name = event.name,
                 uiEvent = event.toUiImageEvent(inError = !event.isComplete()),
-                actionsIcons = event.actions.map { it.getIconRes() },
+                actionsIcons = (event.actions + event.actionsFalse).map { it.getIconRes() },
                 checked = checked.contains(event.id),
             )
 

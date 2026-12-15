@@ -45,7 +45,8 @@ class GetCounterWriteReferencesUseCase @Inject constructor(
     private fun List<Event>.findCounterReferences(): Map<String, Set<CounterReference>> =
         buildMap {
             this@findCounterReferences.forEach { event ->
-                event.actions.getActionsCounterReferences(event).forEach { (counterName, references) ->
+                // The actions of both branches of the event can write counters
+                (event.actions + event.actionsFalse).getActionsCounterReferences(event).forEach { (counterName, references) ->
                     addReferences(counterName, references)
                 }
             }

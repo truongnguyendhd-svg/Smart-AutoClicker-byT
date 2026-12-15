@@ -43,6 +43,13 @@ sealed class Event: Identifiable, Completable {
     abstract val enabledOnStart: Boolean
     /** The list of action to execute when the [conditions] have been fulfilled. */
     abstract val actions: List<Action>
+    /**
+     * The list of actions to execute when the [conditions] are not fulfilled on a detection frame.
+     * If empty, nothing is executed when the conditions are not fulfilled.
+     *
+     * Only [ScreenEvent] supports it: the event detection cooldown, shared by both branches, only exists for them.
+     */
+    abstract val actionsFalse: List<Action>
     /** The list of conditions to fulfill to execute the [actions].  */
     abstract val conditions: List<Condition>
 
@@ -54,11 +61,13 @@ sealed class Event: Identifiable, Completable {
         conditionOperator: Int = this.conditionOperator,
         enabledOnStart: Boolean = this.enabledOnStart,
         actions: List<Action> = this.actions,
+        actionsFalse: List<Action> = this.actionsFalse,
         conditions: List<Condition> = this.conditions,
     ): Event =
         when (this) {
             is ScreenEvent -> copy(id = id, scenarioId = scenarioId, name = name, conditionOperator = conditionOperator,
-                enabledOnStart = enabledOnStart, actions = actions, conditions = conditions as List<ScreenCondition.Image>)
+                enabledOnStart = enabledOnStart, actions = actions, actionsFalse = actionsFalse,
+                conditions = conditions as List<ScreenCondition.Image>)
             is TriggerEvent -> copy(id = id, scenarioId = scenarioId, name = name, conditionOperator = conditionOperator,
                 enabledOnStart = enabledOnStart, actions = actions, conditions = conditions as List<TriggerCondition>)
         }
@@ -66,6 +75,7 @@ sealed class Event: Identifiable, Completable {
     @CallSuper
     override fun isComplete(): Boolean =
         name.isNotEmpty() && actions.isNotEmpty() && actions.areComplete() &&
+                actionsFalse.areComplete() &&
                 conditions.isNotEmpty() && conditions.areComplete()
 }
 
@@ -81,6 +91,7 @@ data class ScreenEvent(
     @param:ConditionOperator override val conditionOperator: Int,
     override val actions: List<Action> = emptyList(),
     override val conditions: List<ScreenCondition> =  emptyList(),
+    override val actionsFalse: List<Action> = emptyList(),
     override val enabledOnStart: Boolean = true,
     override var priority: Int,
     val keepDetecting: Boolean,
@@ -107,6 +118,7 @@ data class TriggerEvent(
     @param:ConditionOperator override val conditionOperator: Int,
     override val actions: List<Action> = emptyList(),
     override val conditions: List<TriggerCondition> =  emptyList(),
+    override val actionsFalse: List<Action> = emptyList(),
     override val enabledOnStart: Boolean = true,
 ) : Event() {
 

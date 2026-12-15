@@ -308,3 +308,5 @@ fun getInsertV24ChangeCounter(
     """.trimIndent()
 
 fun getV25Actions() = "SELECT * FROM action_table ORDER BY id"
+
+fun getV26Actions() = "SELECT * FROM action_table ORDER BY id"

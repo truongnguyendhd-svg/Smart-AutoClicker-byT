@@ -29,7 +29,8 @@ class IsEventRelatedToUnreachableItemUseCase @Inject constructor(
             if (isConditionRelatedToUnreachableItemUseCase(condition)) return true
         }
 
-        event.actions.forEach { action ->
+        // An action of any branch of the event can reference an unreachable item
+        (event.actions + event.actionsFalse).forEach { action ->
             if (isActionRelatedToUnreachableItemUseCase(action, eventsToCopy)) return true
         }
 

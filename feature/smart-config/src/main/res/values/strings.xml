@@ -202,9 +202,13 @@
     <string name="message_empty_trigger_condition_list_desc">A condition is a custom criteria for starting an action.</string>
     <string name="message_empty_action_list_title">No actions !</string>
     <string name="message_empty_action_list_desc">An action is an interaction (click, gesture…) with your phone triggered when the created conditions are fulfilled.</string>
+    <string name="message_empty_action_false_list_title">No actions on condition unfulfilled</string>
+    <string name="message_empty_action_false_list_desc">Those actions are executed each time the conditions are checked and not fulfilled on the screen. Optional: leave it empty to do nothing.</string>
 
     <string name="menu_item_title_conditions">Conditions</string>
     <string name="menu_item_title_actions">Actions</string>
+    <string name="menu_item_title_actions_true">If true actions</string>
+    <string name="menu_item_title_actions_false">If false actions</string>
     <string name="menu_item_title_state">State</string>
 
     <string name="field_event_state_title">Initial state</string>

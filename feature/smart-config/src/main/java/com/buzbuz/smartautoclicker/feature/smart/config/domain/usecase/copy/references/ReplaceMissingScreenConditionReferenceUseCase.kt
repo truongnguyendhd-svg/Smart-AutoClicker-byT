@@ -51,17 +51,28 @@ class ReplaceMissingScreenConditionReferenceUseCase @Inject constructor() {
             ?: return event
 
         val actionIndex = event.actions.indexOf(itemToEdit.item)
-        if (actionIndex !in event.actions.indices) {
-            Log.e(TAG, "Can't find action to edit in provided event.")
-            return event
+        if (actionIndex in event.actions.indices) {
+            return event.copyBase(
+                actions = event.actions.toMutableList().apply {
+                    removeAt(actionIndex)
+                    add(actionIndex, newAction)
+                }
+            )
         }
 
-        return event.copyBase(
-            actions = event.actions.toMutableList().apply {
-                removeAt(actionIndex)
-                add(actionIndex, newAction)
-            }
-        )
+        // The action to edit can also be in the "if false" branch of the event
+        val falseActionIndex = event.actionsFalse.indexOf(itemToEdit.item)
+        if (falseActionIndex in event.actionsFalse.indices) {
+            return event.copyBase(
+                actionsFalse = event.actionsFalse.toMutableList().apply {
+                    removeAt(falseActionIndex)
+                    add(falseActionIndex, newAction)
+                }
+            )
+        }
+
+        Log.e(TAG, "Can't find action to edit in provided event.")
+        return event
     }
 
     /** Returns null if the action type can't reference a screen condition, or if the reference isn't found. */

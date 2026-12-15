@@ -32,6 +32,14 @@ internal abstract class EventsEditor<Item : Event, ChildCondition : Condition>(
     parentItem: StateFlow<Scenario?>,
 ): ListEditor<Item, Scenario>(canBeEmpty = canBeEmpty, parentItem = parentItem) {
 
+    /**
+     * Tells if the actions editor is currently editing the "if false" actions of the event, rather than the
+     * regular "if true" ones. The very same editor is used for both: it is retargeted when the user opens the
+     * actions of one branch or the other in the event dialog.
+     */
+    internal var isEditingFalseActions: Boolean = false
+        private set
+
     val conditionsEditor: ListEditor<ChildCondition, Item> = ListEditor(
         onListUpdated = ::onEditedEventConditionsUpdated,
         canBeEmpty = false,
@@ -46,8 +54,21 @@ internal abstract class EventsEditor<Item : Event, ChildCondition : Condition>(
     @Suppress("UNCHECKED_CAST")
     override fun startItemEdition(item: Item) {
         super.startItemEdition(item)
+        isEditingFalseActions = false
         conditionsEditor.startEdition(item.conditions as? List<ChildCondition> ?: listOf())
         actionsEditor.startEdition(item.actions)
+    }
+
+    /** Start the edition of the "if true" actions of the currently edited event. */
+    fun startTrueActionsEdition() {
+        isEditingFalseActions = false
+        actionsEditor.startEdition(editedItem.value?.actions ?: emptyList())
+    }
+
+    /** Start the edition of the "if false" actions of the currently edited event. */
+    fun startFalseActionsEdition() {
+        isEditingFalseActions = true
+        actionsEditor.startEdition(editedItem.value?.actionsFalse ?: emptyList())
     }
 
     override fun deleteEditedItem() {
@@ -59,6 +80,7 @@ internal abstract class EventsEditor<Item : Event, ChildCondition : Condition>(
     override fun stopItemEdition() {
         actionsEditor.stopEdition()
         conditionsEditor.stopEdition()
+        isEditingFalseActions = false
         super.stopItemEdition()
     }
 
@@ -68,25 +90,32 @@ internal abstract class EventsEditor<Item : Event, ChildCondition : Condition>(
         val newEvents = events.mapNotNull { scenarioEvent ->
             if (scenarioEvent.id == event.id) return@mapNotNull null // Skip same item
 
-            val newActions = scenarioEvent.actions.map { action ->
-                if (action is ToggleEvent) {
-                    action.copy(
-                        eventToggles = action.eventToggles.mapNotNull { eventToggle ->
-                            if (eventToggle.targetEventId == event.id) null else eventToggle
-                        }
-                    )
-                } else action
-            }
+            // The event toggles referencing the deleted event are removed from both actions branches
+            val newActions = scenarioEvent.actions.map { it.withoutToggleReferencesTo(event) }
+            val newFalseActions = scenarioEvent.actionsFalse.map { it.withoutToggleReferencesTo(event) }
 
-            copyEventWithNewChildren(scenarioEvent, actions = newActions)
+            copyEventWithNewChildren(scenarioEvent, actions = newActions, falseActions = newFalseActions)
         }
 
         updateList(newEvents)
     }
 
+    /** @return this action, without any event toggle referencing the provided event. */
+    private fun Action.withoutToggleReferencesTo(event: Event): Action =
+        if (this is ToggleEvent) {
+            copy(
+                eventToggles = eventToggles.mapNotNull { eventToggle ->
+                    if (eventToggle.targetEventId == event.id) null else eventToggle
+                }
+            )
+        } else this
+
     private fun onEditedEventActionsUpdated(actions: List<Action>) {
         editedItem.value?.let { event ->
-            updateEditedItem(copyEventWithNewChildren(event, actions = actions))
+            updateEditedItem(
+                if (isEditingFalseActions) copyEventWithNewChildren(event, falseActions = actions)
+                else copyEventWithNewChildren(event, actions = actions)
+            )
         }
     }
 
@@ -97,6 +126,7 @@ internal abstract class EventsEditor<Item : Event, ChildCondition : Condition>(
         event: Item,
         conditions: List<ChildCondition> = event.conditions as? List<ChildCondition> ?: listOf(),
         actions: List<Action> = event.actions,
+        falseActions: List<Action> = event.actionsFalse,
     ): Item
 }
 

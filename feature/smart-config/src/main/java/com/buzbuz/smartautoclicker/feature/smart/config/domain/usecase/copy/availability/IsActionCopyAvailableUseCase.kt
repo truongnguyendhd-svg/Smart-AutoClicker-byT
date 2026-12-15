@@ -35,7 +35,9 @@ class IsActionCopyAvailableUseCase @Inject constructor(
 ) {
 
     private val haveEditedActions: Flow<Boolean> = editionRepository.editionState.allEditedEventsFlow
-        .map { editedEvents -> editedEvents.find { event -> event.actions.isNotEmpty() } != null }
+        .map { editedEvents ->
+            editedEvents.find { event -> event.actions.isNotEmpty() || event.actionsFalse.isNotEmpty() } != null
+        }
 
     private val haveDatabaseActions: Flow<Boolean> = smartRepository.actionsCount
         .flowOn(dispatcherIo)

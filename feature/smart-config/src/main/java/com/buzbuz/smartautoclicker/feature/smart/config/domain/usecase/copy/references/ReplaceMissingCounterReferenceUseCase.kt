@@ -79,17 +79,28 @@ class ReplaceMissingCounterReferenceUseCase @Inject constructor() {
             ?: return this
 
         val actionIndex = actions.indexOf(itemToEdit.item)
-        if (actionIndex !in actions.indices) {
-            Log.e(TAG, "Can't find action to edit in provided event.")
-            return this
+        if (actionIndex in actions.indices) {
+            return copyBase(
+                actions = actions.toMutableList().apply {
+                    removeAt(actionIndex)
+                    add(actionIndex, newAction)
+                }
+            )
         }
 
-        return copyBase(
-            actions = actions.toMutableList().apply {
-                removeAt(actionIndex)
-                add(actionIndex, newAction)
-            }
-        )
+        // The action to edit can also be in the "if false" branch of the event
+        val falseActionIndex = actionsFalse.indexOf(itemToEdit.item)
+        if (falseActionIndex in actionsFalse.indices) {
+            return copyBase(
+                actionsFalse = actionsFalse.toMutableList().apply {
+                    removeAt(falseActionIndex)
+                    add(falseActionIndex, newAction)
+                }
+            )
+        }
+
+        Log.e(TAG, "Can't find action to edit in provided event.")
+        return this
     }
 
     private fun Event.replaceInCondition(

@@ -44,11 +44,13 @@ class GetActionsForCopyUseCase @Inject constructor(
     private val editedEventId: Flow<Identifier?> = editionRepository.editionState.editedEventState
         .map { eventState -> eventState.value?.id }
 
-    private val editedEventActions: Flow<List<Action>> = editionRepository.editionState.editedEventState
-        .map { eventState -> eventState.value?.actions ?: emptyList() }
+    private val editedEventActions: Flow<List<Action>> = editionRepository.editionState.editedEventActionsState
+        .map { actionsState -> actionsState.value ?: emptyList() }
 
     private val editedScenarioActions: Flow<List<Action>> = editionRepository.editionState.allEditedEventsFlow
-        .map { events -> events.fold(initial = emptyList(), operation = { acc, current -> acc + current.actions }) }
+        .map { events ->
+            events.fold(initial = emptyList()) { acc, current -> acc + current.actions + current.actionsFalse }
+        }
 
     private val allActions: Flow<List<Action>> = smartRepository.allActions
         .flowOn(dispatcherIo)

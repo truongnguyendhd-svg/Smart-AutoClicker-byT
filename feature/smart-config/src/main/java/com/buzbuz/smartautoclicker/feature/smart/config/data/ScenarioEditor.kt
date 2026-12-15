@@ -107,6 +107,14 @@ internal class ScenarioEditor {
     fun updateEditedEvent(event: Event) =
         currentEventEditor.value?.updateEditedItem(event)
 
+    /** Start the edition of the "if true" actions of the currently edited event. */
+    fun startTrueActionsEdition() =
+        currentEventEditor.value?.startTrueActionsEdition()
+
+    /** Start the edition of the "if false" actions of the currently edited event. */
+    fun startFalseActionsEdition() =
+        currentEventEditor.value?.startFalseActionsEdition()
+
     fun updateActionsOrder(actions: List<Action>) =
         currentEventEditor.value?.actionsEditor?.updateList(actions)
 

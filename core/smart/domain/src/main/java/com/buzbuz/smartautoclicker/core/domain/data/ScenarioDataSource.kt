@@ -334,11 +334,14 @@ internal class ScenarioDataSource @Inject constructor(
             )
         }
 
-        // Second iteration for actions
+        // Second iteration for actions. Both branches are updated in one pass: the list updater matches the
+        // actions by their ids, and the "if false" ones are tagged with is_if_false in the database. Updating them
+        // separately would make the updater consider the branch not being updated as removed.
         events.forEach { event ->
             updateActions(
                 eventDbId = scenarioUpdateState.getEventDbId(event.id),
                 newActions = event.actions,
+                newFalseActions = event.actionsFalse,
             )
         }
     }
@@ -376,17 +379,18 @@ internal class ScenarioDataSource @Inject constructor(
         }
     }
 
-    private suspend fun updateActions(eventDbId: Long, newActions: List<Action>) {
+    private suspend fun updateActions(eventDbId: Long, newActions: List<Action>, newFalseActions: List<Action>) {
         val currentCompleteActions = database.actionDao().getCompleteActions(eventDbId)
         val currentActionsEntities = currentCompleteActions.map { it.action }
+        val falseActionIds = newFalseActions.map { it.id }.toSet()
         val updater = DatabaseListUpdater<Action, ActionEntity>()
 
         Log.d(TAG, "Updating actions in the database for event $eventDbId")
         updater.refreshUpdateValues(
             currentEntities = currentActionsEntities,
-            newItems = newActions,
+            newItems = newActions + newFalseActions,
             mappingClosure = { actionInEvent ->
-                actionInEvent.toEntity().apply {
+                actionInEvent.toEntity().copy(isIfFalse = actionInEvent.id in falseActionIds).apply {
                     eventId = eventDbId
                     counterOperationConditionId = actionInEvent.getCounterOperationConditionIdentifier()
                         ?.let(scenarioUpdateState::getConditionDbId)

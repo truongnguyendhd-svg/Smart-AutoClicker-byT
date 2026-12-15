@@ -39,6 +39,8 @@ import kotlinx.serialization.Serializable
  * @param priority the order in the action list. Lowest priority will always be executed first.
  * @param name the name of this action
  * @param type type of this action. Must be the this representation of the [ActionType] enum.
+ * @param isIfFalse true if this action belongs to the "if false" branch of its event, i.e. the list of actions to
+ *                  execute when the event conditions are not fulfilled. False for the "if true" branch.
  *
  * @param pauseDuration [ActionType.PAUSE] only: the duration of the pause in milliseconds.
  *
@@ -95,6 +97,7 @@ data class ActionEntity(
     @ColumnInfo(name = "priority") var priority: Int = 0,
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "type") val type: ActionType,
+    @ColumnInfo(name = "is_if_false", defaultValue = "0") val isIfFalse: Boolean = false,
 
     // ActionType.CLICK & ActionType.GESTURE
     // No specific columns, specificities contained in GestureFingerEntity relation

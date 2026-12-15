@@ -56,7 +56,8 @@ class GetCounterReadReferencesUseCase @Inject constructor(
                 event.conditions.getConditionsCounterReadReferences(event).forEach { (counterName, references) ->
                     addReferences(counterName, references)
                 }
-                event.actions.getActionsCounterReferences(event).forEach { (counterName, references) ->
+                // The actions of both branches of the event can reference counters
+                (event.actions + event.actionsFalse).getActionsCounterReferences(event).forEach { (counterName, references) ->
                     addReferences(counterName, references)
                 }
             }

@@ -95,7 +95,7 @@ class FilteredScenarioListUseCase @Inject constructor(
                 ScenarioListUiState.Item.ScenarioItem.Valid.Smart.EventItem(
                     id = event.id.databaseId,
                     eventName = event.name,
-                    actionsCount = event.actions.size,
+                    actionsCount = event.actions.size + event.actionsFalse.size,
                     conditionsCount = event.conditions.size,
                     firstCondition = if (event.conditions.isNotEmpty()) event.conditions.first() else null,
                 )

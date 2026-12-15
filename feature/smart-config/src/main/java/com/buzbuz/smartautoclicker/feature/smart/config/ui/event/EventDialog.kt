@@ -86,6 +86,7 @@ class EventDialog(
             setupNavBar()
             setupEventProperties()
             setupActionCard()
+            setupActionsFalseCard()
             setupConditionsCard()
         }
 
@@ -234,11 +235,11 @@ class EventDialog(
         fieldActionsSelector.apply {
             setAdapter(
                 EventChildrenCardsAdapter(
-                    itemClickedListener = ::showActionsOverlay,
+                    itemClickedListener = { index -> showActionsOverlay(index, isFalseBranch = false) },
                 ),
             )
 
-            setOnClickListener { debounceUserInteraction { showActionsOverlay() } }
+            setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = false) } }
         }
 
         fieldEmptyActionsSelector.apply {
@@ -247,10 +248,32 @@ class EventDialog(
                 setDescription(context.getString(R.string.message_empty_action_list_desc))
             }
 
-            setOnClickListener { debounceUserInteraction { showActionsOverlay() } }
+            setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = false) } }
         }
 
-        layoutActionsSelector.setOnClickListener { debounceUserInteraction { showActionsOverlay() } }
+        layoutActionsSelector.setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = false) } }
+    }
+
+    /** Setups the card listing the actions executed when the event conditions are not fulfilled. */
+    private fun DialogEventConfigBinding.setupActionsFalseCard() {
+        fieldActionsFalseSelector.apply {
+            setAdapter(
+                EventChildrenCardsAdapter(
+                    itemClickedListener = { index -> showActionsOverlay(index, isFalseBranch = true) },
+                ),
+            )
+
+            setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = true) } }
+        }
+
+        fieldEmptyActionsFalseSelector.apply {
+            setTitle(context.getString(R.string.message_empty_action_false_list_title))
+            setDescription(context.getString(R.string.message_empty_action_false_list_desc))
+
+            setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = true) } }
+        }
+
+        layoutActionsFalseSelector.setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = true) } }
     }
 
     override fun onDialogCreated(dialog: BottomSheetDialog) {
@@ -345,6 +368,7 @@ class EventDialog(
             dividerCooldown.visibility = View.VISIBLE
             dividerKeepDetecting.visibility = View.VISIBLE
             cardEventTest.visibility = View.VISIBLE
+            cardActionsFalse.visibility = View.VISIBLE
 
             fieldKeepDetecting.apply {
                 setChecked(uiState.keepDetecting)
@@ -371,6 +395,17 @@ class EventDialog(
                 fieldEmptyConditionsSelector.root.visibility = View.GONE
                 fieldEmptyConditionsSelector.setError(false)
             }
+
+            // The "if false" actions are optional: an empty branch is a valid state, no error is displayed
+            fieldActionsFalseSelector.setItems(uiState.actionsFalseItems)
+            if (uiState.actionsFalseItems.isEmpty()) {
+                fieldActionsFalseSelector.root.visibility = View.GONE
+                fieldEmptyActionsFalseSelector.root.visibility = View.VISIBLE
+                fieldEmptyActionsFalseSelector.setError(false)
+            } else {
+                fieldActionsFalseSelector.root.visibility = View.VISIBLE
+                fieldEmptyActionsFalseSelector.root.visibility = View.GONE
+            }
         }
     }
 
@@ -381,6 +416,7 @@ class EventDialog(
             dividerCooldown.visibility = View.GONE
             dividerKeepDetecting.visibility = View.GONE
             cardEventTest.visibility = View.GONE
+            cardActionsFalse.visibility = View.GONE
 
             fieldTriggerConditionsSelector.setItems(uiState.triggerConditionsItems)
             if (uiState.triggerConditionsItems.isEmpty()) {
@@ -431,7 +467,11 @@ class EventDialog(
         )
     }
 
-    private fun showActionsOverlay(initialFocusedIndex: Int = 0) {
+    private fun showActionsOverlay(initialFocusedIndex: Int = 0, isFalseBranch: Boolean = false) {
+        // Target the actions editor to the branch being opened, so that the actions overlays edit it
+        if (isFalseBranch) viewModel.startFalseActionsEdition()
+        else viewModel.startTrueActionsEdition()
+
         if (viewModel.isLegacyActionUiEnabled()) {
             overlayManager.navigateTo(
                 context = context,

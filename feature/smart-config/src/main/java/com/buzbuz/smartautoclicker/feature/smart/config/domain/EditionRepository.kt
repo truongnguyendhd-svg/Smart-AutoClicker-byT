@@ -162,6 +162,15 @@ class EditionRepository @Inject constructor(
         scenarioEditor.startEventEdition(event)
     fun updateEditedEvent(event: Event) =
         scenarioEditor.updateEditedEvent(event)
+
+    /** Start the edition of the "if true" actions of the currently edited event. */
+    fun startTrueActionsEdition() =
+        scenarioEditor.startTrueActionsEdition()
+
+    /** Start the edition of the "if false" actions of the currently edited event. */
+    fun startFalseActionsEdition() =
+        scenarioEditor.startFalseActionsEdition()
+
     fun updateActionsOrder(actions: List<Action>) {
         scenarioEditor.updateActionsOrder(
             actions.mapIndexed { index, action -> action.copyBase(priority = index) }

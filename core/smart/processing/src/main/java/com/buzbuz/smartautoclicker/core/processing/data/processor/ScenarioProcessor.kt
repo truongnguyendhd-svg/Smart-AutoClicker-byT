@@ -23,6 +23,7 @@ import androidx.annotation.VisibleForTesting
 
 import com.buzbuz.smartautoclicker.core.common.actions.AndroidActionExecutor
 import com.buzbuz.smartautoclicker.core.detection.ImageDetector
+import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.action.gesture.GestureFingerMotion.Release.Hold
 import com.buzbuz.smartautoclicker.core.domain.model.counter.Counter
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
@@ -199,12 +200,18 @@ internal class ScenarioProcessor(
                 if (!processingState.isEventEnabled(screenEvent.id.databaseId)) continue
                 // Event has a gesture currently held, skip interpretation
                 if (actionExecutor.isEventHeld(screenEvent)) continue
-                // Event is under cooldown, skip it
+                // Event is under cooldown, skip it. The cooldown is shared by both the "if true" and the "if false"
+                // branches, and is checked before the conditions are verified.
                 if (processingState.isCooldownRunning(screenEvent)) continue
 
                 val results = verifyConditions(screenEvent)
                 if (results.fulfilled == true) {
                     executeEventActions(screenEvent, results)
+                    if (!screenEvent.keepDetecting) break
+                } else if (screenEvent.actionsFalse.isNotEmpty()) {
+                    // Conditions are not fulfilled on this frame and the event has "if false" actions: execute them.
+                    // The event cooldown is started by the execution, shared with the "if true" branch.
+                    executeEventActions(screenEvent, results, actions = screenEvent.actionsFalse)
                     if (!screenEvent.keepDetecting) break
                 }
 
@@ -243,8 +250,11 @@ internal class ScenarioProcessor(
      *
      * A finger held until the end of the actions is released once they are all executed, and a finger held for a
      * duration is released as soon as it has elapsed, even in the middle of the actions.
+     *
+     * @param actions the actions to execute; the "if true" ones when the event conditions are fulfilled, the "if
+     * false" ones when they are not.
      */
-    private suspend fun executeEventActions(event: Event, results: ConditionsResults) {
+    private suspend fun executeEventActions(event: Event, results: ConditionsResults, actions: List<Action> = event.actions) {
         // The user may have touched the screen while this frame was detected
         actionExecutor.getHeldEvent()?.let { heldEvent ->
             if (!actionExecutor.checkHeldFinger()) onHeldEventInterrupted(heldEvent)
@@ -261,6 +271,7 @@ internal class ScenarioProcessor(
         actionExecutor.executeActions(
             event = event,
             results = results,
+            actions = actions,
             onHoldDurationElapsed = {
                 // Released while still held: its cooldown is started by the release, not by the loss of its hold
                 if (previousHeldEvent != null && actionExecutor.isEventHeld(previousHeldEvent)) {

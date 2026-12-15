@@ -74,7 +74,8 @@ internal fun CompleteEventEntity.toDomainScreenEvent(cleanIds: Boolean = false):
         priority = event.priority,
         enabledOnStart = event.enabledOnStart,
         keepDetecting = event.keepDetecting == true,
-        actions = actions.map { it.toDomain(cleanIds) }.sortedByPriority().toMutableList(),
+        actions = actions.filter { !it.action.isIfFalse }.map { it.toDomain(cleanIds) }.sortedByPriority().toMutableList(),
+        actionsFalse = actions.filter { it.action.isIfFalse }.map { it.toDomain(cleanIds) }.sortedByPriority().toMutableList(),
         conditions = conditions.mapNotNull { it.toDomain(cleanIds) as? ScreenCondition }.sortedByPriority().toMutableList(),
         cooldownMs = event.detectionCooldownMs ?: 0L,
     )
@@ -87,6 +88,6 @@ internal fun CompleteEventEntity.toDomainTriggerEvent(cleanIds: Boolean = false)
         name= event.name,
         conditionOperator = event.conditionOperator,
         enabledOnStart = event.enabledOnStart,
-        actions = actions.map { it.toDomain(cleanIds) }.sortedByPriority().toMutableList(),
+        actions = actions.filter { !it.action.isIfFalse }.map { it.toDomain(cleanIds) }.sortedByPriority().toMutableList(),
         conditions = conditions.mapNotNull { it.toDomain(cleanIds) as? TriggerCondition }.toMutableList(),
     )

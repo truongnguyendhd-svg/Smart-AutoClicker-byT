@@ -37,6 +37,7 @@ sealed class EventDialogUiState {
         override val enabledOnStart: Boolean,
         override val conditionOperator: Int,
         override val actionsItems: List<EventChildrenItem>,
+        val actionsFalseItems: List<EventChildrenItem>,
         val keepDetecting: Boolean,
         val canTryEvent: Boolean,
         val cooldownEnabled: Boolean,
