@@ -17,6 +17,7 @@
 package com.buzbuz.smartautoclicker.feature.smart.config.data.events
 
 import com.buzbuz.smartautoclicker.core.domain.model.action.Action
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.condition.TriggerCondition
 import com.buzbuz.smartautoclicker.core.domain.model.event.TriggerEvent
 import com.buzbuz.smartautoclicker.core.domain.model.scenario.Scenario
@@ -39,5 +40,11 @@ internal class TriggerEventsEditor(
         conditions: List<TriggerCondition>,
         actions: List<Action>,
         falseActions: List<Action>,
-    ): TriggerEvent = event.copy(conditions = conditions, actions = actions, actionsFalse = falseActions)
+        conditionGroups: List<ConditionGroup>,
+    ): TriggerEvent = event.copy(
+        conditions = conditions,
+        actions = actions,
+        actionsFalse = falseActions,
+        conditionGroups = conditionGroups,
+    )
 }

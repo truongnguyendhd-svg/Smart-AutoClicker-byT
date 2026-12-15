@@ -22,6 +22,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.action.ChangeCounter
 import com.buzbuz.smartautoclicker.core.domain.model.action.Click
 import com.buzbuz.smartautoclicker.core.domain.model.action.position.Position
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
 import com.buzbuz.smartautoclicker.core.domain.model.counter.CounterOperationValue
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
@@ -36,16 +37,48 @@ internal class ScreenEventsEditor(
 
     override fun onEditedEventConditionsUpdated(conditions: List<ScreenCondition>) {
         val editedEvent = editedItem.value ?: return
+        val editedGroupId = editingGroupId.value
 
-        // Clean the currently edited actions branch from the references to the deleted conditions
+        if (editedGroupId != null) {
+            // Group edition: clean the currently edited actions branch from the references to the deleted conditions
+            val editedGroup = getEditedConditionGroup(editedGroupId) ?: return
+
+            actionsEditor.editedList.value?.let { actions ->
+                actionsEditor.updateList(actions.cleanupConditionReferences(editedGroup.conditionOperator, conditions))
+            }
+
+            // Clean the other branch of the group the same way, as its actions can also reference conditions
+            val otherBranchActions =
+                if (isEditingFalseActions) editedGroup.actions else editedGroup.actionsFalse
+            val cleanedOtherBranch = otherBranchActions
+                .cleanupConditionReferences(editedGroup.conditionOperator, conditions)
+
+            editedItem.value?.let { event ->
+                updateEditedItem(
+                    event.withGroupConditions(editedGroupId, conditions)
+                        .withGroupActions(editedGroupId, falseBranch = !isEditingFalseActions, actions = cleanedOtherBranch)
+                )
+            }
+            return
+        }
+
+        // Root edition: clean the currently edited actions branch from the references to the deleted conditions
         actionsEditor.editedList.value?.let { actions ->
-            actionsEditor.updateList(actions.cleanupConditionReferences(editedEvent, conditions))
+            actionsEditor.updateList(actions.cleanupConditionReferences(editedEvent.conditionOperator, conditions))
         }
 
         // Clean the other actions branch the same way, as its actions can also reference conditions
         val otherBranchActions =
             if (isEditingFalseActions) editedEvent.actions else editedEvent.actionsFalse
-        val cleanedOtherBranch = otherBranchActions.cleanupConditionReferences(editedEvent, conditions)
+        val cleanedOtherBranch = otherBranchActions.cleanupConditionReferences(editedEvent.conditionOperator, conditions)
+
+        // Clean the actions of the condition groups of the event as well
+        val cleanedGroups = editedEvent.conditionGroups.map { group ->
+            group.copy(
+                actions = group.actions.cleanupConditionReferences(group.conditionOperator, conditions),
+                actionsFalse = group.actionsFalse.cleanupConditionReferences(group.conditionOperator, conditions),
+            )
+        }
 
         editedItem.value?.let { event ->
             updateEditedItem(
@@ -54,6 +87,7 @@ internal class ScreenEventsEditor(
                     conditions = conditions,
                     actions = if (isEditingFalseActions) cleanedOtherBranch else event.actions,
                     falseActions = if (isEditingFalseActions) event.actionsFalse else cleanedOtherBranch,
+                    conditionGroups = cleanedGroups,
                 )
             )
         }
@@ -64,7 +98,7 @@ internal class ScreenEventsEditor(
      * actions referencing a deleted condition are deleted or have their reference cleared.
      */
     private fun List<Action>.cleanupConditionReferences(
-        editedEvent: ScreenEvent,
+        conditionOperator: Int,
         conditions: List<ScreenCondition>,
     ): MutableList<Action> {
         val newActions = toMutableList()
@@ -86,11 +120,11 @@ internal class ScreenEventsEditor(
                 action.position !is Position.Condition -> return@forEach
 
                 // Condition was referenced and used by an action, delete it
-                editedEvent.conditionOperator == AND && conditions.find { action.getClickOnConditionId() == it.id } == null ->
+                conditionOperator == AND && conditions.find { action.getClickOnConditionId() == it.id } == null ->
                     newActions.remove(action)
 
                 // Condition was referenced but not used by an action, delete the reference
-                editedEvent.conditionOperator == OR && action.getClickOnConditionId() != null ->
+                conditionOperator == OR && action.getClickOnConditionId() != null ->
                     newActions[newActions.indexOf(action)] =
                         action.copy(position = Position.Condition(conditionId = null))
             }
@@ -104,6 +138,12 @@ internal class ScreenEventsEditor(
         conditions: List<ScreenCondition>,
         actions: List<Action>,
         falseActions: List<Action>,
-    ): ScreenEvent = event.copy(conditions = conditions, actions = actions, actionsFalse = falseActions)
+        conditionGroups: List<ConditionGroup>,
+    ): ScreenEvent = event.copy(
+        conditions = conditions,
+        actions = actions,
+        actionsFalse = falseActions,
+        conditionGroups = conditionGroups,
+    )
 
 }

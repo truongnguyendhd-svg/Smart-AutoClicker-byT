@@ -82,7 +82,7 @@ class ActionExecutorTests {
         private const val TEST_COUNTER_NAME = "counter"
 
         fun getNewDefaultEvent(operator: Int = OR, conditions: List<ScreenCondition.Image> = emptyList(), actions: List<Action> = emptyList()) =
-            ScreenEvent(TEST_EVENT_ID, Identifier(databaseId = 12L), "Name", operator, actions, conditions, true, 0, cooldownMs = 0, keepDetecting = false)
+            ScreenEvent(TEST_EVENT_ID, Identifier(databaseId = 12L), "Name", operator, actions, conditions, actionsFalse = emptyList(), enabledOnStart = true, priority = 0, cooldownMs = 0, keepDetecting = false)
 
         fun getNewDefaultClickUserPos(id: Long, duration: Long = TEST_DURATION) =
             Click(Identifier(databaseId = id), TEST_EVENT_ID, TEST_NAME, 0, duration,

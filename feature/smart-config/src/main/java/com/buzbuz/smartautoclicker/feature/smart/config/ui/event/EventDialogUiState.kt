@@ -16,6 +16,7 @@
  */
 package com.buzbuz.smartautoclicker.feature.smart.config.ui.event
 
+import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.core.ui.bindings.dropdown.TimeUnitDropDownItem
 import com.buzbuz.smartautoclicker.feature.smart.config.ui.common.uistate.condition.UiScreenCondition
 
@@ -28,6 +29,8 @@ sealed class EventDialogUiState {
     abstract val enabledOnStart: Boolean
     abstract val conditionOperator: Int
     abstract val actionsItems: List<EventChildrenItem>
+    abstract val conditionGroupsItems: List<EventChildrenItem>
+    abstract val conditionGroupsFalseItems: List<EventChildrenItem>
 
     data class ScreenEvent(
         override val canBeSaved: Boolean,
@@ -37,6 +40,8 @@ sealed class EventDialogUiState {
         override val enabledOnStart: Boolean,
         override val conditionOperator: Int,
         override val actionsItems: List<EventChildrenItem>,
+        override val conditionGroupsItems: List<EventChildrenItem>,
+        override val conditionGroupsFalseItems: List<EventChildrenItem>,
         val actionsFalseItems: List<EventChildrenItem>,
         val keepDetecting: Boolean,
         val canTryEvent: Boolean,
@@ -44,6 +49,8 @@ sealed class EventDialogUiState {
         val cooldownValue: String,
         val cooldownUnit: TimeUnitDropDownItem,
         val imageConditionsItems: List<UiScreenCondition>,
+        /** The condition group being edited, or null if the root of the event is edited. */
+        val editedGroup: ConditionGroupUiState? = null,
     ) : EventDialogUiState()
 
     data class TriggerEvent(
@@ -54,6 +61,22 @@ sealed class EventDialogUiState {
         override val enabledOnStart: Boolean,
         override val conditionOperator: Int,
         override val actionsItems: List<EventChildrenItem>,
+        override val conditionGroupsItems: List<EventChildrenItem>,
+        override val conditionGroupsFalseItems: List<EventChildrenItem>,
         val triggerConditionsItems: List<EventChildrenItem>,
     ) : EventDialogUiState()
 }
+
+/** The state of the condition group currently edited in the event dialog. */
+data class ConditionGroupUiState(
+    val groupId: Identifier,
+    /** The depth of the group in the tree, 1 for a direct child of the event. */
+    val depth: Int,
+    /** Tells if the nested condition groups can be added to the branches of this one. */
+    val canAddNestedGroups: Boolean,
+    val conditionsItems: List<UiScreenCondition>,
+    val actionsItems: List<EventChildrenItem>,
+    val actionsFalseItems: List<EventChildrenItem>,
+    val conditionGroupsItems: List<EventChildrenItem>,
+    val conditionGroupsFalseItems: List<EventChildrenItem>,
+)

@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 
+import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.feature.smart.config.databinding.ItemEventChildDescriptionBinding
 
 
@@ -58,12 +59,14 @@ internal class EventChildCardViewHolder (
 
 internal object CardIconResDiffUtilCallback: DiffUtil.ItemCallback<EventChildrenItem>() {
     override fun areItemsTheSame(oldItem: EventChildrenItem, newItem: EventChildrenItem): Boolean =
-        oldItem.iconRes == newItem.iconRes
+        oldItem.id == newItem.id && oldItem.iconRes == newItem.iconRes
     override fun areContentsTheSame(oldItem: EventChildrenItem, newItem: EventChildrenItem): Boolean =
         oldItem == newItem
 }
 
 data class EventChildrenItem(
+    /** The identifier of the item, when it can be edited from a click on its card. */
+    val id: Identifier? = null,
     @field:DrawableRes val iconRes: Int,
     val isInError: Boolean,
 )

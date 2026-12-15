@@ -22,6 +22,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.EditionRepository
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.model.EditedElementState
+import com.buzbuz.smartautoclicker.feature.smart.config.domain.model.EditedListState
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.model.IEditionState
 
 import io.mockk.every
@@ -42,6 +43,9 @@ class GetActionsForCopyUseCaseTest {
 
     private val allEditedEventsFlow = MutableStateFlow<List<Event>>(emptyList())
     private val editedEventStateFlow = MutableStateFlow(EditedElementState<Event>(value = null, hasChanged = false, canBeSaved = false))
+    private val editedEventActionsStateFlow = MutableStateFlow(
+        EditedListState<Action>(value = emptyList(), itemValidity = emptyList(), hasChanged = false, canBeSaved = true)
+    )
     private val allActionsFlow = MutableStateFlow<List<Action>>(emptyList())
 
     private val mockEditionState: IEditionState = mockk()
@@ -57,6 +61,7 @@ class GetActionsForCopyUseCaseTest {
     fun setUp() {
         every { mockEditionState.allEditedEventsFlow } returns allEditedEventsFlow
         every { mockEditionState.editedEventState } returns editedEventStateFlow
+        every { mockEditionState.editedEventActionsState } returns editedEventActionsStateFlow
         every { mockSmartRepository.allActions } returns allActionsFlow
         useCase = GetActionsForCopyUseCase(
             dispatcherIo = UnconfinedTestDispatcher(),
@@ -163,6 +168,12 @@ class GetActionsForCopyUseCaseTest {
     private fun mockEditedEventState(eventId: Identifier, actions: List<Action>) {
         editedEventStateFlow.value = EditedElementState(
             value = eventWithActions(eventId, actions),
+            hasChanged = false,
+            canBeSaved = true,
+        )
+        editedEventActionsStateFlow.value = EditedListState(
+            value = actions,
+            itemValidity = actions.map { true },
             hasChanged = false,
             canBeSaved = true,
         )

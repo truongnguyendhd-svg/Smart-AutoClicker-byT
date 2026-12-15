@@ -62,7 +62,7 @@ internal object EventTestsData {
         scenarioId: Long,
         priority: Int = 0,
         cooldownMs: Long = 0,
-    ) = ScreenEvent(id.asIdentifier(), scenarioId.asIdentifier(), name, conditionOperator, actions, conditions, enabledOnStart, priority, cooldownMs = cooldownMs, keepDetecting = false)
+    ) = ScreenEvent(id.asIdentifier(), scenarioId.asIdentifier(), name, conditionOperator, actions, conditions, actionsFalse = emptyList(), enabledOnStart = enabledOnStart, priority = priority, cooldownMs = cooldownMs, keepDetecting = false)
 
     fun getNewTriggerEvent(
         id: Long = EVENT_ID,
@@ -72,5 +72,5 @@ internal object EventTestsData {
         actions: List<Action> = emptyList(),
         conditions: List<TriggerCondition> = emptyList(),
         scenarioId: Long,
-    ) = TriggerEvent(id.asIdentifier(), scenarioId.asIdentifier(), name, conditionOperator, actions, conditions, enabledOnStart)
+    ) = TriggerEvent(id.asIdentifier(), scenarioId.asIdentifier(), name, conditionOperator, actions, conditions, actionsFalse = emptyList(), enabledOnStart = enabledOnStart)
 }

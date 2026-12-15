@@ -36,27 +36,7 @@ class ReplaceMissingEventToggleReferenceUseCase @Inject constructor() {
         val newAction = invoke(itemToEdit.item, missingReference, replacement)
             ?: return event
 
-        val actionIndex = event.actions.indexOf(itemToEdit.item)
-        if (actionIndex in event.actions.indices) {
-            return event.copyBase(
-                actions = event.actions.toMutableList().apply {
-                    set(actionIndex, newAction)
-                }
-            )
-        }
-
-        // The action to edit can also be in the "if false" branch of the event
-        val falseActionIndex = event.actionsFalse.indexOf(itemToEdit.item)
-        if (falseActionIndex in event.actionsFalse.indices) {
-            return event.copyBase(
-                actionsFalse = event.actionsFalse.toMutableList().apply {
-                    set(falseActionIndex, newAction)
-                }
-            )
-        }
-
-        Log.e(TAG, "Can't find action to edit in provided event.")
-        return event
+        return event.replaceAction(itemToEdit.item, newAction)
     }
 
     /** Returns null if the action is not a [ToggleEvent]. */

@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 
 import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
 import com.buzbuz.smartautoclicker.core.domain.model.event.TriggerEvent
 import com.buzbuz.smartautoclicker.feature.smart.config.R
@@ -138,7 +139,7 @@ class EventCopyViewModel @Inject constructor(
             is ScreenEvent -> EventCopyItem.EventItem.Image(
                 name = event.name,
                 uiEvent = event.toUiImageEvent(inError = !event.isComplete()),
-                actionsIcons = (event.actions + event.actionsFalse).map { it.getIconRes() },
+                actionsIcons = event.getAllActions().map { it.getIconRes() },
                 checked = checked.contains(event.id),
             )
 

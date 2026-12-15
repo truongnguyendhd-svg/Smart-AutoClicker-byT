@@ -89,6 +89,7 @@ data class EventEntity(
  * @param event the event entity.
  * @param actions the list of actions entity for this event.
  * @param conditions the list of conditions entity for this event.
+ * @param conditionGroups the list of condition groups nested in the branches of this event.
  */
 @Serializable
 data class CompleteEventEntity(
@@ -104,4 +105,9 @@ data class CompleteEventEntity(
         entityColumn = "eventId"
     )
     val conditions: List<ConditionEntity>,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "eventId"
+    )
+    val conditionGroups: List<ConditionGroupEntity> = emptyList(),
 )

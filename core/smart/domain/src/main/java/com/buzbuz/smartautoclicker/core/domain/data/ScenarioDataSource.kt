@@ -55,6 +55,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.action.mapper.toGestureMoti
 import com.buzbuz.smartautoclicker.core.domain.model.action.position.Positionable
 import com.buzbuz.smartautoclicker.core.domain.model.action.toggleevent.toEntity
 import com.buzbuz.smartautoclicker.core.domain.model.condition.Condition
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
 import com.buzbuz.smartautoclicker.core.domain.model.condition.toEntity
 import com.buzbuz.smartautoclicker.core.domain.model.counter.Counter
@@ -325,30 +326,122 @@ internal class ScenarioDataSource @Inject constructor(
         events: List<Event>,
         onImageConditionsRemoved: suspend (List<String>) -> Unit,
     ) {
-        // Actions can reference a condition, do them all first
+        // The condition groups must be inserted first: the conditions and the actions reference them through
+        // their groupId. New groups are inserted parents first, so their identifiers are known for the children.
+        events.forEach { event ->
+            updateConditionGroups(
+                eventDbId = scenarioUpdateState.getEventDbId(event.id),
+                newGroups = event.conditionGroups,
+            )
+        }
+
+        // Then all the conditions of the event, whichever group they belong to. The list updater matches them
+        // by their ids: updating only the ones of the event would consider the others as removed.
         events.forEach { event ->
             updateConditions(
                 eventDbId = scenarioUpdateState.getEventDbId(event.id),
-                newConditions = event.conditions,
+                newConditions = event.conditions + event.conditionGroups.flatMap { it.conditions },
+                conditionGroupIds = event.conditionGroups.buildConditionIdToGroupIdMap(),
                 onImageConditionsRemoved = onImageConditionsRemoved,
             )
         }
 
-        // Second iteration for actions. Both branches are updated in one pass: the list updater matches the
-        // actions by their ids, and the "if false" ones are tagged with is_if_false in the database. Updating them
-        // separately would make the updater consider the branch not being updated as removed.
+        // Last iteration for the actions. All the branches of the event and of its groups are updated in one
+        // pass: the list updater matches the actions by their ids, and their branch and group are tagged by
+        // is_if_false and groupId in the database. Updating them separately would make the updater consider the
+        // others as removed.
         events.forEach { event ->
             updateActions(
                 eventDbId = scenarioUpdateState.getEventDbId(event.id),
                 newActions = event.actions,
                 newFalseActions = event.actionsFalse,
+                newGroups = event.conditionGroups,
             )
         }
+    }
+
+    /** @return the map of the identifiers of the conditions of this groups to the identifier of their group. */
+    private fun List<ConditionGroup>.buildConditionIdToGroupIdMap(): Map<Identifier, Identifier> =
+        buildMap {
+            this@buildConditionIdToGroupIdMap.forEach { group ->
+                group.conditions.forEach { condition ->
+                    put(condition.id, group.id)
+                }
+            }
+        }
+
+    /** The branch and the group an action belongs to. */
+    private class ActionTarget(val groupId: Identifier?, val isIfFalse: Boolean)
+
+    /** @return the map of the identifiers of the actions of this groups to their branch and group. */
+    private fun List<ConditionGroup>.buildActionTargetsMap(): Map<Identifier, ActionTarget> =
+        buildMap {
+            this@buildActionTargetsMap.forEach { group ->
+                group.actions.forEach { action -> put(action.id, ActionTarget(group.id, false)) }
+                group.actionsFalse.forEach { action -> put(action.id, ActionTarget(group.id, true)) }
+            }
+        }
+
+    private suspend fun updateConditionGroups(eventDbId: Long, newGroups: List<ConditionGroup>) {
+        val dao = database.conditionGroupDao()
+        val currentGroups = dao.getConditionGroups(eventDbId)
+
+        Log.d(TAG, "Updating condition groups in the database for event $eventDbId: " +
+                "current=${currentGroups.size}, new=${newGroups.size}")
+
+        // No new groups at all: delete everything, the conditions and the actions are removed by their own updaters
+        if (newGroups.isEmpty()) {
+            dao.deleteConditionGroups(currentGroups)
+            return
+        }
+
+        val currentGroupsByDbId = currentGroups.associateBy { it.id }
+
+        // New groups are the ones not having a database id yet. The others are updates of current groups.
+        val toAdd = newGroups.filter { !it.id.isInDatabase() || currentGroupsByDbId[it.id.databaseId] == null }
+        val toUpdate = newGroups.filter { it.id.isInDatabase() && currentGroupsByDbId[it.id.databaseId] != null }
+        val newDbIds = newGroups.filter { it.id.isInDatabase() }.map { it.id.databaseId }.toSet()
+        val toRemove = currentGroups.filter { it.id !in newDbIds }
+
+        // Insert the new groups parents first, so the identifier of a parent is known when its children are inserted
+        val groupsById = newGroups.associateBy { it.id }
+        val depths = newGroups.associate { group ->
+            group.id to run {
+                var depth = 1
+                var parentId = group.parentGroupId
+                while (parentId != null) { depth++; parentId = groupsById[parentId]?.parentGroupId }
+                depth
+            }
+        }
+        toAdd.sortedBy { depths[it.id] }.forEach { group ->
+            val dbId = dao.addConditionGroups(
+                listOf(group.toEntity(
+                    eventDbId = eventDbId,
+                    parentGroupDbId = group.parentGroupId?.let(scenarioUpdateState::getConditionGroupDbId),
+                ))
+            ).first()
+            group.getDomainId()?.let { scenarioUpdateState.addConditionGroupIdMapping(it, dbId) }
+        }
+
+        // Update the current ones, parents first as well in case a group was moved to a new parent
+        toUpdate.sortedBy { depths[it.id] }.forEach { group ->
+            dao.updateConditionGroups(
+                listOf(group.toEntity(
+                    eventDbId = eventDbId,
+                    parentGroupDbId = group.parentGroupId?.let(scenarioUpdateState::getConditionGroupDbId),
+                ))
+            )
+        }
+
+        // Delete the removed ones. The children of a removed group are deleted by the database cascade, and
+        // their conditions and actions are removed by their own list updaters.
+        dao.deleteConditionGroups(toRemove)
     }
 
     private suspend fun updateConditions(
         eventDbId: Long,
         newConditions: List<Condition>,
+        conditionGroupIds: Map<Identifier, Identifier>,
         onImageConditionsRemoved: suspend (List<String>) -> Unit,
     ) {
         val updater = DatabaseListUpdater<Condition, ConditionEntity>()
@@ -359,6 +452,10 @@ internal class ScenarioDataSource @Inject constructor(
             newItems = newConditions,
             mappingClosure = { condition ->
                 condition.copyWithNewId(evtId = Identifier(databaseId = eventDbId)).toEntity()
+                    .copy(
+                        groupId = conditionGroupIds[condition.id]
+                            ?.let(scenarioUpdateState::getConditionGroupDbId),
+                    )
             }
         )
         Log.d(TAG, "Conditions updater: $updater")
@@ -379,18 +476,28 @@ internal class ScenarioDataSource @Inject constructor(
         }
     }
 
-    private suspend fun updateActions(eventDbId: Long, newActions: List<Action>, newFalseActions: List<Action>) {
+    private suspend fun updateActions(
+        eventDbId: Long,
+        newActions: List<Action>,
+        newFalseActions: List<Action>,
+        newGroups: List<ConditionGroup>,
+    ) {
         val currentCompleteActions = database.actionDao().getCompleteActions(eventDbId)
         val currentActionsEntities = currentCompleteActions.map { it.action }
         val falseActionIds = newFalseActions.map { it.id }.toSet()
+        val groupActionTargets = newGroups.buildActionTargetsMap()
         val updater = DatabaseListUpdater<Action, ActionEntity>()
 
         Log.d(TAG, "Updating actions in the database for event $eventDbId")
         updater.refreshUpdateValues(
             currentEntities = currentActionsEntities,
-            newItems = newActions + newFalseActions,
+            newItems = newActions + newFalseActions + newGroups.flatMap { it.actions + it.actionsFalse },
             mappingClosure = { actionInEvent ->
-                actionInEvent.toEntity().copy(isIfFalse = actionInEvent.id in falseActionIds).apply {
+                val groupTarget = groupActionTargets[actionInEvent.id]
+                actionInEvent.toEntity().copy(
+                    isIfFalse = groupTarget?.isIfFalse ?: (actionInEvent.id in falseActionIds),
+                    groupId = groupTarget?.groupId?.let(scenarioUpdateState::getConditionGroupDbId),
+                ).apply {
                     eventId = eventDbId
                     counterOperationConditionId = actionInEvent.getCounterOperationConditionIdentifier()
                         ?.let(scenarioUpdateState::getConditionDbId)
@@ -558,8 +665,11 @@ internal class ScenarioDataSource @Inject constructor(
                 // Find the deleted domain event, get its image conditions list and map to their path
                 val removedEvent = this@getRemovedConditionsPath
                     .find { event -> event is ScreenEvent && event.id.databaseId == removedEntity.id }
-                    ?.conditions?.filterIsInstance<ScreenCondition.Image>()
-                    ?.map { condition -> condition.path }
+                    ?.let { event ->
+                        (event.conditions + event.conditionGroups.flatMap { it.conditions })
+                            .filterIsInstance<ScreenCondition.Image>()
+                            .map { condition -> condition.path }
+                    }
                     ?: return@forEach
 
                 addAll(removedEvent)

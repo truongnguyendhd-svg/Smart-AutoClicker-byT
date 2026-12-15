@@ -20,12 +20,14 @@ package com.buzbuz.smartautoclicker.feature.smart.config.domain
 
 import android.util.Log
 
+import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.core.bitmaps.BitmapRepository
 import com.buzbuz.smartautoclicker.core.display.config.DisplayConfigManager
 import com.buzbuz.smartautoclicker.core.domain.IRepository
 import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.action.intent.IntentExtra
 import com.buzbuz.smartautoclicker.core.domain.model.condition.Condition
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
 import com.buzbuz.smartautoclicker.core.domain.model.counter.Counter
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
@@ -170,6 +172,38 @@ class EditionRepository @Inject constructor(
     /** Start the edition of the "if false" actions of the currently edited event. */
     fun startFalseActionsEdition() =
         scenarioEditor.startFalseActionsEdition()
+
+    /** The identifier of the condition group currently edited, or null if the root of the event is edited. */
+    val editedConditionGroupId: Flow<Identifier?> =
+        scenarioEditor.editedConditionGroupId
+
+    /** Start the edition of the condition group with the provided identifier of the currently edited event. */
+    fun startGroupEdition(groupId: Identifier) =
+        scenarioEditor.startGroupEdition(groupId)
+
+    /** Add a condition group to the currently edited event. */
+    fun addConditionGroup(group: ConditionGroup) =
+        scenarioEditor.addConditionGroup(group)
+
+    /** Validate the edition of the currently edited condition group. */
+    fun upsertEditedConditionGroup() =
+        scenarioEditor.upsertEditedConditionGroup()
+
+    /** Dismiss the edition of the currently edited condition group: all changes made to it are reverted. */
+    fun dismissEditedConditionGroup() =
+        scenarioEditor.dismissEditedConditionGroup()
+
+    /** Delete the condition group currently edited. */
+    fun deleteEditedConditionGroup() =
+        scenarioEditor.deleteEditedConditionGroup()
+
+    /** Tells if the currently edited condition group has changes compared to its state at opening. */
+    fun hasGroupEditionModifications(): Boolean =
+        scenarioEditor.hasGroupEditionModifications()
+
+    /** @return the condition group currently edited, or null if the root of the event is edited. */
+    fun getEditedConditionGroup(): ConditionGroup? =
+        scenarioEditor.getEditedConditionGroup()
 
     fun updateActionsOrder(actions: List<Action>) {
         scenarioEditor.updateActionsOrder(

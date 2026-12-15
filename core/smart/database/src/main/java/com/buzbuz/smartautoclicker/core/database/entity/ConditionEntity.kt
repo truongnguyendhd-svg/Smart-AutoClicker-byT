@@ -64,6 +64,7 @@ import kotlinx.serialization.Serializable
 data class ConditionEntity(
     @PrimaryKey(autoGenerate = true) @ColumnInfo(name= "id") override var id: Long,
     @ColumnInfo(name = "eventId") var eventId: Long,
+    @ColumnInfo(name = "groupId") var groupId: Long? = null,
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "type") val type: ConditionType,
     @ColumnInfo(name = "priority", defaultValue = "0") val priority: Int,

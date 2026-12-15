@@ -211,6 +211,10 @@
     <string name="menu_item_title_actions_false">If false actions</string>
     <string name="menu_item_title_state">State</string>
 
+    <string name="dialog_title_condition_group">Nested condition</string>
+    <string name="message_add_condition_group_title">Add nested condition</string>
+    <string name="message_add_condition_group_desc">Add another condition to check within this branch, with its own if true / if false actions</string>
+
     <string name="field_event_state_title">Initial state</string>
     <string name="field_event_state_desc_enabled">This event will be interpreted normally when playing the scenario</string>
     <string name="field_event_state_desc_disabled">This event needs to be enabled by an action to be interpreted when playing the scenario</string>

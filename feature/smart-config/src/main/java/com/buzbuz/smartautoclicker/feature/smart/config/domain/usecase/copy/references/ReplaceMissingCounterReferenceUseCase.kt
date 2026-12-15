@@ -78,29 +78,7 @@ class ReplaceMissingCounterReferenceUseCase @Inject constructor() {
         val newAction = invoke(itemToEdit.item, missingReference, replacement)
             ?: return this
 
-        val actionIndex = actions.indexOf(itemToEdit.item)
-        if (actionIndex in actions.indices) {
-            return copyBase(
-                actions = actions.toMutableList().apply {
-                    removeAt(actionIndex)
-                    add(actionIndex, newAction)
-                }
-            )
-        }
-
-        // The action to edit can also be in the "if false" branch of the event
-        val falseActionIndex = actionsFalse.indexOf(itemToEdit.item)
-        if (falseActionIndex in actionsFalse.indices) {
-            return copyBase(
-                actionsFalse = actionsFalse.toMutableList().apply {
-                    removeAt(falseActionIndex)
-                    add(falseActionIndex, newAction)
-                }
-            )
-        }
-
-        Log.e(TAG, "Can't find action to edit in provided event.")
-        return this
+        return replaceAction(itemToEdit.item, newAction)
     }
 
     private fun Event.replaceInCondition(
@@ -112,17 +90,35 @@ class ReplaceMissingCounterReferenceUseCase @Inject constructor() {
             ?: return this
 
         val conditionIndex = conditions.indexOf(itemToEdit.item)
-        if (conditionIndex !in conditions.indices) {
-            Log.e(TAG, "Can't find condition to edit in provided event.")
-            return this
+        if (conditionIndex in conditions.indices) {
+            return copyBase(
+                conditions = conditions.toMutableList().apply {
+                    removeAt(conditionIndex)
+                    add(conditionIndex, newCondition)
+                }
+            )
         }
 
-        return copyBase(
-            conditions = conditions.toMutableList().apply {
-                removeAt(conditionIndex)
-                add(conditionIndex, newCondition)
+        // The condition to edit can also belong to one of the condition groups of the event
+        conditionGroups.forEach { group ->
+            val groupConditionIndex = group.conditions.indexOf(itemToEdit.item)
+            if (groupConditionIndex in group.conditions.indices) {
+                return copyBase(
+                    conditionGroups = conditionGroups.map { editedGroup ->
+                        if (editedGroup.id != group.id) editedGroup
+                        else editedGroup.copy(
+                            conditions = editedGroup.conditions.toMutableList().apply {
+                                removeAt(groupConditionIndex)
+                                add(groupConditionIndex, newCondition)
+                            }
+                        )
+                    }
+                )
             }
-        )
+        }
+
+        Log.e(TAG, "Can't find condition to edit in provided event.")
+        return this
     }
 
     private fun Action.replaceCounterReference(oldName: String, newName: String): Action? =

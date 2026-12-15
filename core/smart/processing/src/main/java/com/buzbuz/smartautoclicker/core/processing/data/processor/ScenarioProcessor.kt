@@ -25,10 +25,15 @@ import com.buzbuz.smartautoclicker.core.common.actions.AndroidActionExecutor
 import com.buzbuz.smartautoclicker.core.detection.ImageDetector
 import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.action.gesture.GestureFingerMotion.Release.Hold
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
+import com.buzbuz.smartautoclicker.core.domain.model.condition.getTrueChildGroups
+import com.buzbuz.smartautoclicker.core.domain.model.condition.getFalseChildGroups
 import com.buzbuz.smartautoclicker.core.domain.model.counter.Counter
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
 import com.buzbuz.smartautoclicker.core.domain.model.event.TriggerEvent
+import com.buzbuz.smartautoclicker.core.domain.model.event.getFalseBranchConditionGroups
+import com.buzbuz.smartautoclicker.core.domain.model.event.getTrueBranchConditionGroups
 import com.buzbuz.smartautoclicker.core.processing.data.processor.actions.ActionExecutor
 import com.buzbuz.smartautoclicker.core.processing.data.processor.state.ProcessingState
 import com.buzbuz.smartautoclicker.core.processing.data.scaling.ScalingManager
@@ -207,11 +212,14 @@ internal class ScenarioProcessor(
                 val results = verifyConditions(screenEvent)
                 if (results.fulfilled == true) {
                     executeEventActions(screenEvent, results)
+                    // Evaluate the condition groups nested in the "if true" branch on the same frame
+                    evaluateConditionGroups(screenEvent, screenEvent.getTrueBranchConditionGroups())
                     if (!screenEvent.keepDetecting) break
-                } else if (screenEvent.actionsFalse.isNotEmpty()) {
-                    // Conditions are not fulfilled on this frame and the event has "if false" actions: execute them.
+                } else if (screenEvent.actionsFalse.isNotEmpty() || screenEvent.getFalseBranchConditionGroups().isNotEmpty()) {
+                    // Conditions are not fulfilled on this frame and the event has an "if false" content: execute it.
                     // The event cooldown is started by the execution, shared with the "if true" branch.
                     executeEventActions(screenEvent, results, actions = screenEvent.actionsFalse)
+                    evaluateConditionGroups(screenEvent, screenEvent.getFalseBranchConditionGroups())
                     if (!screenEvent.keepDetecting) break
                 }
 
@@ -240,6 +248,42 @@ internal class ScenarioProcessor(
         )
 
         return results
+    }
+
+    /**
+     * Evaluate the condition groups nested in the executed branch of an event, on the frame being processed.
+     *
+     * The conditions of each group are verified, then the actions of the selected branch of the group are executed,
+     * and the groups nested in that branch are evaluated the same way. The whole tree is evaluated on a single
+     * frame, and only the branches holding the evaluated groups are verified.
+     *
+     * The event cooldown is started once by the execution of the root branch; the executions performed here are
+     * covered by it, no other cooldown is applied.
+     *
+     * @param event the event owning the groups.
+     * @param groups the groups nested in the branch of the event being executed, in evaluation order.
+     */
+    private suspend fun evaluateConditionGroups(event: Event, groups: List<ConditionGroup>) {
+        groups.forEach { group ->
+            // Defensive check, an incomplete group can't be saved but let's not break the processing
+            if (group.conditions.isEmpty()) return@forEach
+
+            val results = conditionsVerifier.verifyConditions(
+                operator = group.conditionOperator,
+                conditions = group.conditions,
+            )
+
+            if (results.fulfilled == true) {
+                if (group.actions.isNotEmpty()) executeEventActions(event, results, group.actions)
+                evaluateConditionGroups(event, group.getTrueChildGroups(event.conditionGroups))
+            } else {
+                if (group.actionsFalse.isNotEmpty()) executeEventActions(event, results, group.actionsFalse)
+                evaluateConditionGroups(event, group.getFalseChildGroups(event.conditionGroups))
+            }
+
+            // Stop processing if requested
+            yield()
+        }
     }
 
     /**

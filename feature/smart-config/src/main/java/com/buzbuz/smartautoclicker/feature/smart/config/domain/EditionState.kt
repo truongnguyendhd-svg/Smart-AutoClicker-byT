@@ -33,6 +33,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.counter.CounterOperationVal
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
 import com.buzbuz.smartautoclicker.core.domain.model.event.TriggerEvent
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.core.domain.model.scenario.Scenario
 import com.buzbuz.smartautoclicker.feature.smart.config.data.ScenarioEditor
 import com.buzbuz.smartautoclicker.feature.smart.config.data.events.EventsEditor
@@ -243,8 +244,8 @@ internal class EditionState internal constructor(
         return scenarioEvents.find { scenarioEvent ->
             if (scenarioEvent.id == event.id) return@find false
 
-            // The toggles of an action can reference the edited event, whichever branch it belongs to
-            (scenarioEvent.actions + scenarioEvent.actionsFalse).find { action ->
+            // The toggles of an action can reference the edited event, whichever branch or group it belongs to
+            scenarioEvent.getAllActions().find { action ->
                 action is ToggleEvent && !action.toggleAll && action.eventToggles.find { it.targetEventId == event.id } != null
             } != null
         } != null
@@ -253,8 +254,8 @@ internal class EditionState internal constructor(
     override fun isEditedConditionReferencedByAction(): Boolean {
         val event = getEditedEvent() ?: return false
         val condition = getEditedCondition<Condition>() ?: return false
-        // A condition can be referenced by the actions of both branches of the event
-        val actions = (event.actions + event.actionsFalse)
+        // A condition can be referenced by the actions of both branches of its group, or of the event
+        val actions = event.getAllActions()
 
         return actions.any { action ->
             when (action) {

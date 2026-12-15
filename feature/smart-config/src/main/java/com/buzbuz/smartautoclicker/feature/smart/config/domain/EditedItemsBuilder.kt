@@ -51,6 +51,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.action.toggleevent.EventTog
 import com.buzbuz.smartautoclicker.core.domain.model.action.intent.IntentExtra
 import com.buzbuz.smartautoclicker.core.domain.model.action.position.CoordinatesValue
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.condition.TriggerCondition
 import com.buzbuz.smartautoclicker.core.domain.model.counter.ComparisonOperation
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
@@ -67,6 +68,7 @@ class EditedItemsBuilder internal constructor(
     private val eventsIdCreator = IdentifierCreator()
     private val conditionsIdCreator = IdentifierCreator()
     private val actionsIdCreator = IdentifierCreator()
+    private val conditionGroupsIdCreator = IdentifierCreator()
     private val intentExtrasIdCreator = IdentifierCreator()
     private val eventTogglesIdCreator = IdentifierCreator()
     private val endConditionsIdCreator = IdentifierCreator()
@@ -87,6 +89,7 @@ class EditedItemsBuilder internal constructor(
         eventsIdCreator.resetIdCount()
         conditionsIdCreator.resetIdCount()
         actionsIdCreator.resetIdCount()
+        conditionGroupsIdCreator.resetIdCount()
         intentExtrasIdCreator.resetIdCount()
         endConditionsIdCreator.resetIdCount()
         gestureFingerIdCreator.resetIdCount()
@@ -121,6 +124,15 @@ class EditedItemsBuilder internal constructor(
     fun createNewImageEventFrom(from: ScreenEvent, scenarioId: Identifier = getEditedScenarioIdOrThrow()): ScreenEvent {
         val eventId = eventsIdCreator.generateNewIdentifier()
 
+        // Copy the conditions of the groups before the actions, as the latter can reference the former
+        val copiedGroups = from.conditionGroups.map { group ->
+            group.copy(conditions = group.conditions.map { conditionOrig ->
+                val conditionCopy = createNewScreenConditionFrom(conditionOrig as ScreenCondition, eventId)
+                eventCopyConditionIdMap[conditionOrig.id] = conditionCopy.id
+                conditionCopy
+            })
+        }
+
         return from.copy(
             id = eventId,
             scenarioId = scenarioId,
@@ -131,7 +143,23 @@ class EditedItemsBuilder internal constructor(
                 conditionCopy
             },
             actions = from.actions.map { createNewActionFrom(it, eventId) },
-            actionsFalse = from.actionsFalse.map { createNewActionFrom(it, eventId) }
+            actionsFalse = from.actionsFalse.map { createNewActionFrom(it, eventId) },
+            conditionGroups = copiedGroups.map { group ->
+                group.copy(
+                    id = conditionGroupsIdCreator.generateNewIdentifier(),
+                    eventId = eventId,
+                    actions = group.actions.map { createNewActionFrom(it, eventId) },
+                    actionsFalse = group.actionsFalse.map { createNewActionFrom(it, eventId) },
+                )
+            }.let { copied ->
+                // Remap the parent identifiers of the copied groups to the copied ones
+                val copiedIdsByOriginal = copiedGroups
+                    .mapIndexed { index, group -> from.conditionGroups[index].id to copied[index].id }
+                    .toMap()
+                copied.map { group ->
+                    group.copy(parentGroupId = group.parentGroupId?.let { copiedIdsByOriginal[it] })
+                }
+            },
         ).also { eventCopyConditionIdMap.clear() }
     }
 
@@ -147,9 +175,32 @@ class EditedItemsBuilder internal constructor(
                 eventCopyConditionIdMap[conditionOrig.id] = conditionCopy.id
                 conditionCopy
             },
-            actions = from.actions.map { createNewActionFrom(it, eventId) }
+            actions = from.actions.map { createNewActionFrom(it, eventId) },
+            conditionGroups = emptyList(),
         ).also { eventCopyConditionIdMap.clear() }
     }
+
+    /**
+     * Create a new condition group, to be nested in the "if true" or "if false" branch of the edited event, or of
+     * one of its groups.
+     *
+     * @param parentGroupId the identifier of the group this one is nested in, or null for a direct child of the
+     * edited event.
+     * @param isFalseBranch true to nest the group in the "if false" branch of its parent.
+     * @param priority the evaluation order of the group in the branch of its parent.
+     */
+    fun createNewConditionGroup(
+        parentGroupId: Identifier?,
+        isFalseBranch: Boolean,
+        priority: Int,
+    ): ConditionGroup = ConditionGroup(
+        id = conditionGroupsIdCreator.generateNewIdentifier(),
+        eventId = getEditedEventIdOrThrow(),
+        parentGroupId = parentGroupId,
+        conditionOperator = defaultValues.eventConditionOperator(),
+        isFalseBranch = isFalseBranch,
+        priority = priority,
+    )
 
     fun createNewColorCondition(context: Context, @ColorInt color: Int, detectionArea: Rect): ScreenCondition.Color {
         val id = conditionsIdCreator.generateNewIdentifier()

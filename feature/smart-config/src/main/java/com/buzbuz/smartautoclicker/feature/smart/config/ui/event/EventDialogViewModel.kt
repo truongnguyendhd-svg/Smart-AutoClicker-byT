@@ -22,13 +22,20 @@ import android.view.View
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 
+import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.core.domain.model.ConditionOperator
-import com.buzbuz.smartautoclicker.core.domain.model.action.Action
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
 import com.buzbuz.smartautoclicker.core.domain.model.condition.TriggerCondition
+import com.buzbuz.smartautoclicker.core.domain.model.condition.getDepth
+import com.buzbuz.smartautoclicker.core.domain.model.condition.getFalseChildGroups
+import com.buzbuz.smartautoclicker.core.domain.model.condition.getTrueChildGroups
+import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
 import com.buzbuz.smartautoclicker.core.domain.model.event.TriggerEvent
+import com.buzbuz.smartautoclicker.core.domain.model.event.getFalseBranchConditionGroups
+import com.buzbuz.smartautoclicker.core.domain.model.event.getTrueBranchConditionGroups
 import com.buzbuz.smartautoclicker.core.domain.model.scenario.Scenario
 import com.buzbuz.smartautoclicker.core.settings.domain.SettingsRepository
 import com.buzbuz.smartautoclicker.core.ui.bindings.dropdown.TimeUnitDropDownItem
@@ -57,10 +64,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
+/** The maximum number of nested condition groups, counted from the branches of the event. */
+private const val MAX_CONDITION_GROUPS_DEPTH = 3
 
 @OptIn(FlowPreview::class)
 class EventDialogViewModel @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val appContext: Context,
     private val getImageConditionBitmapJobUseCase: GetImageConditionBitmapJobUseCase,
     private val editionRepository: EditionRepository,
     private val monitoredViewsManager: MonitoredViewsManager,
@@ -80,22 +89,38 @@ class EventDialogViewModel @Inject constructor(
         .distinctUntilChanged()
         .debounce(1000.milliseconds)
 
-    val uiState: StateFlow<EventDialogUiState?> = editionRepository.editionState.editedEventState
-        .combine(userEventCooldownTimeUnit) { eventsState, cooldownTimeUnit ->
-            val event = eventsState.value ?: return@combine null
-            event.toUiState(
-                context = context,
+    val uiState: StateFlow<EventDialogUiState?> = combine(
+        editionRepository.editionState.editedEventState,
+        editionRepository.editedConditionGroupId,
+        userEventCooldownTimeUnit,
+    ) { eventsState, editedGroupId, cooldownTimeUnit ->
+        val event = eventsState.value ?: return@combine null
+
+        when (event) {
+            is ScreenEvent -> event.toScreenEventUiState(
                 hasUnsavedModifications = eventsState.hasChanged,
-                canBeSaved = eventsState.canBeSaved,
-                cooldownTimeUnit = cooldownTimeUnit,
+                canBeSaved = if (editedGroupId == null) eventsState.canBeSaved else isEditedConditionGroupComplete(),
+                cooldownTimeUnit = cooldownTimeUnit ?: TimeUnitDropDownItem.Seconds,
+                editedGroupId = editedGroupId,
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), null)
+            is TriggerEvent -> event.toTriggerEventUiState(eventsState.hasChanged, eventsState.canBeSaved)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), null)
+
+    /** Tells if a condition group of the edited event is currently edited, rather than the root of the event. */
+    fun isEditingConditionGroup(): Boolean =
+        editionRepository.getEditedConditionGroup() != null
+
+    /** @return the identifier of the condition group currently edited, or null if the root of the event is edited. */
+    fun getEditedConditionGroupId(): Identifier? =
+        editionRepository.getEditedConditionGroup()?.id
 
     fun isConfiguringScreenEvent(): Boolean =
         editionRepository.editionState.getEditedEvent() is ScreenEvent
 
     fun hasUnsavedModifications(): Boolean =
-        uiState.value?.hasUnsavedModifications == true
+        if (isEditingConditionGroup()) editionRepository.hasGroupEditionModifications()
+        else uiState.value?.hasUnsavedModifications == true
 
     fun isEventHaveRelatedActions(): Boolean =
         editionRepository.editionState.isEditedEventReferencedByAction()
@@ -118,10 +143,69 @@ class EventDialogViewModel @Inject constructor(
     }
 
     fun setConditionOperator(@ConditionOperator operator: Int) {
-        updateEditedEvent { oldValue ->
-            oldValue.copyBase(conditionOperator = operator)
+        val editedGroupId = getEditedConditionGroupId()
+
+        if (editedGroupId == null) {
+            updateEditedEvent { oldValue -> oldValue.copyBase(conditionOperator = operator) }
+        } else {
+            updateEditedEvent { oldValue ->
+                oldValue.copyBase(
+                    conditionGroups = oldValue.conditionGroups.map { group ->
+                        if (group.id != editedGroupId) group else group.copy(conditionOperator = operator)
+                    }
+                )
+            }
         }
     }
+
+    /** Start the edition of the condition group with the provided identifier of the edited event. */
+    fun startGroupEdition(groupId: Identifier) {
+        editionRepository.startGroupEdition(groupId)
+    }
+
+    /**
+     * Create a new condition group nested in the provided branch of the edited target, and start its edition.
+     *
+     * @param isFalseBranch true to nest the group in the "if false" branch, false for the "if true" one.
+     * @return the identifier of the created group, or null if it could not be created.
+     */
+    fun addConditionGroup(isFalseBranch: Boolean): Identifier? {
+        val event = editionRepository.editionState.getEditedEvent() ?: return null
+        val parentGroupId = getEditedConditionGroupId()
+
+        if (parentGroupId == null && event !is ScreenEvent) return null
+
+        val siblingsCount = event.conditionGroups.count { group ->
+            group.parentGroupId == parentGroupId && group.isFalseBranch == isFalseBranch
+        }
+        val newGroup = editionRepository.editedItemsBuilder.createNewConditionGroup(
+            parentGroupId = parentGroupId,
+            isFalseBranch = isFalseBranch,
+            priority = siblingsCount,
+        )
+
+        editionRepository.addConditionGroup(newGroup)
+        editionRepository.startGroupEdition(newGroup.id)
+        return newGroup.id
+    }
+
+    /** Validate the edition of the currently edited condition group. */
+    fun upsertEditedConditionGroup() {
+        editionRepository.upsertEditedConditionGroup()
+    }
+
+    /** Dismiss the edition of the currently edited condition group: all changes made to it are reverted. */
+    fun dismissEditedConditionGroup() {
+        editionRepository.dismissEditedConditionGroup()
+    }
+
+    /** Delete the condition group currently edited, and all the groups and actions nested in it. */
+    fun deleteEditedConditionGroup() {
+        editionRepository.deleteEditedConditionGroup()
+    }
+
+    private fun isEditedConditionGroupComplete(): Boolean =
+        editionRepository.getEditedConditionGroup()?.isComplete() ?: false
 
     fun toggleEventState() {
         updateEditedEvent { oldValue ->
@@ -129,12 +213,12 @@ class EventDialogViewModel @Inject constructor(
         }
     }
 
-    /** Start the edition of the "if true" actions of the edited event, before opening the actions overlay. */
+    /** Start the edition of the "if true" actions of the edited target, before opening the actions overlay. */
     fun startTrueActionsEdition() {
         editionRepository.startTrueActionsEdition()
     }
 
-    /** Start the edition of the "if false" actions of the edited event, before opening the actions overlay. */
+    /** Start the edition of the "if false" actions of the edited target, before opening the actions overlay. */
     fun startFalseActionsEdition() {
         editionRepository.startFalseActionsEdition()
     }
@@ -213,47 +297,66 @@ class EventDialogViewModel @Inject constructor(
         }
     }
 
-    private fun Event.toUiState(
-        context: Context,
-        hasUnsavedModifications: Boolean,
-        canBeSaved: Boolean,
-        cooldownTimeUnit: TimeUnitDropDownItem?,
-    ): EventDialogUiState =
-        when (this) {
-            is ScreenEvent -> toScreenEventUiState(context, hasUnsavedModifications, canBeSaved, cooldownTimeUnit ?: TimeUnitDropDownItem.Seconds)
-            is TriggerEvent -> toTriggerEventUiState(hasUnsavedModifications, canBeSaved)
-        }
-
     private fun ScreenEvent.toScreenEventUiState(
-        context: Context,
         hasUnsavedModifications: Boolean,
         canBeSaved: Boolean,
         cooldownTimeUnit: TimeUnitDropDownItem,
-    ) = EventDialogUiState.ScreenEvent(
-        canBeSaved = canBeSaved,
-        hasUnsavedModifications = hasUnsavedModifications,
-        name = name,
-        nameError = name.isEmpty(),
-        enabledOnStart = enabledOnStart,
-        conditionOperator = conditionOperator,
-        keepDetecting = keepDetecting,
-        canTryEvent = isComplete(),
-        cooldownEnabled = cooldownMs > 0L,
-        cooldownUnit = cooldownTimeUnit,
-        cooldownValue = when (cooldownTimeUnit) {
-            TimeUnitDropDownItem.Minutes -> cooldownMs / 60000L
-            TimeUnitDropDownItem.Seconds -> cooldownMs / 1000L
-            else -> cooldownMs
-        }.toString(),
-        actionsItems = actions.toActionsChildrenItem(),
-        actionsFalseItems = actionsFalse.toActionsChildrenItem(),
-        imageConditionsItems = conditions.map { condition ->
+        editedGroupId: Identifier?,
+    ): EventDialogUiState.ScreenEvent {
+        val editedGroup = editedGroupId?.let { findConditionGroup(it) }
+
+        return EventDialogUiState.ScreenEvent(
+            canBeSaved = canBeSaved,
+            hasUnsavedModifications = if (editedGroup == null) hasUnsavedModifications
+                else editionRepository.hasGroupEditionModifications(),
+            name = name,
+            nameError = name.isEmpty(),
+            enabledOnStart = enabledOnStart,
+            conditionOperator = editedGroup?.conditionOperator ?: conditionOperator,
+            keepDetecting = keepDetecting,
+            canTryEvent = isComplete(),
+            cooldownEnabled = cooldownMs > 0L,
+            cooldownUnit = cooldownTimeUnit,
+            cooldownValue = when (cooldownTimeUnit) {
+                TimeUnitDropDownItem.Minutes -> cooldownMs / 60000L
+                TimeUnitDropDownItem.Seconds -> cooldownMs / 1000L
+                else -> cooldownMs
+            }.toString(),
+            actionsItems = (editedGroup?.actions ?: actions).toActionsChildrenItem(),
+            actionsFalseItems = (editedGroup?.actionsFalse ?: actionsFalse).toActionsChildrenItem(),
+            imageConditionsItems = ((editedGroup?.conditions as? List<ScreenCondition>) ?: conditions).map { condition ->
+                condition.toUiScreenCondition(
+                    context = appContext,
+                    shortThreshold = true,
+                    inError = !condition.isComplete(),
+                )
+            },
+            conditionGroupsItems = (editedGroup?.getTrueChildGroups(conditionGroups) ?: getTrueBranchConditionGroups())
+                .toConditionGroupsChildrenItem(),
+            conditionGroupsFalseItems = (editedGroup?.getFalseChildGroups(conditionGroups) ?: getFalseBranchConditionGroups())
+                .toConditionGroupsChildrenItem(),
+            editedGroup = editedGroup?.toUiState(conditionGroups),
+        )
+    }
+
+    private fun ScreenEvent.findConditionGroup(groupId: Identifier): ConditionGroup? =
+        conditionGroups.find { it.id == groupId }
+
+    private fun ConditionGroup.toUiState(allGroups: List<ConditionGroup>): ConditionGroupUiState = ConditionGroupUiState(
+        groupId = id,
+        depth = getDepth(allGroups),
+        canAddNestedGroups = getDepth(allGroups) < MAX_CONDITION_GROUPS_DEPTH,
+        conditionsItems = (conditions as? List<ScreenCondition> ?: emptyList()).map { condition ->
             condition.toUiScreenCondition(
-                context = context,
+                context = appContext,
                 shortThreshold = true,
                 inError = !condition.isComplete(),
             )
         },
+        actionsItems = actions.toActionsChildrenItem(),
+        actionsFalseItems = actionsFalse.toActionsChildrenItem(),
+        conditionGroupsItems = getTrueChildGroups(allGroups).toConditionGroupsChildrenItem(),
+        conditionGroupsFalseItems = getFalseChildGroups(allGroups).toConditionGroupsChildrenItem(),
     )
 
     private fun TriggerEvent.toTriggerEventUiState(
@@ -268,7 +371,20 @@ class EventDialogViewModel @Inject constructor(
         conditionOperator = conditionOperator,
         actionsItems = actions.toActionsChildrenItem(),
         triggerConditionsItems = conditions.toTriggerConditionsChildrenItem(),
+        conditionGroupsItems = emptyList(),
+        conditionGroupsFalseItems = emptyList(),
     )
+
+    private fun List<ConditionGroup>.toConditionGroupsChildrenItem(): List<EventChildrenItem> = map { group ->
+        EventChildrenItem(
+            id = group.id,
+            iconRes = group.getGroupIconRes(),
+            isInError = !group.isComplete(),
+        )
+    }
+
+    private fun ConditionGroup.getGroupIconRes(): Int =
+        com.buzbuz.smartautoclicker.feature.smart.config.R.drawable.ic_condition_group
 
     private fun List<TriggerCondition>.toTriggerConditionsChildrenItem(): List<EventChildrenItem> = map { condition ->
         EventChildrenItem(
@@ -292,5 +408,4 @@ class EventDialogViewModel @Inject constructor(
                 else -> TimeUnitDropDownItem.Milliseconds
             }
         } else null
-
 }

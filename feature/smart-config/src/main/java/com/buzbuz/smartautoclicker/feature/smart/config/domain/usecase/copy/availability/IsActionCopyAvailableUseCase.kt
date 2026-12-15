@@ -19,6 +19,7 @@ package com.buzbuz.smartautoclicker.feature.smart.config.domain.usecase.copy.ava
 import com.buzbuz.smartautoclicker.core.base.di.Dispatcher
 import com.buzbuz.smartautoclicker.core.base.di.HiltCoroutineDispatchers.IO
 import com.buzbuz.smartautoclicker.core.domain.IRepository
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.EditionRepository
 
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,7 +37,7 @@ class IsActionCopyAvailableUseCase @Inject constructor(
 
     private val haveEditedActions: Flow<Boolean> = editionRepository.editionState.allEditedEventsFlow
         .map { editedEvents ->
-            editedEvents.find { event -> event.actions.isNotEmpty() || event.actionsFalse.isNotEmpty() } != null
+            editedEvents.find { event -> event.getAllActions().isNotEmpty() } != null
         }
 
     private val haveDatabaseActions: Flow<Boolean> = smartRepository.actionsCount

@@ -26,11 +26,14 @@ internal class ScenarioUpdateState {
     private val conditionsDomainToDbIdMap = mutableMapOf<Long, Long>()
     /** Keep track of the actions identifiers (DomainId to DatabaseId]. */
     private val actionsDomainToDbIdMap = mutableMapOf<Long, Long>()
+    /** Keep track of the condition groups identifiers (DomainId to DatabaseId]. */
+    private val conditionGroupsDomainToDbIdMap = mutableMapOf<Long, Long>()
 
     fun initUpdateState() {
         eventsDomainToDbIdMap.clear()
         conditionsDomainToDbIdMap.clear()
         actionsDomainToDbIdMap.clear()
+        conditionGroupsDomainToDbIdMap.clear()
     }
 
     fun addEventIdMapping(domainId: Long, dbId: Long) {
@@ -63,5 +66,16 @@ internal class ScenarioUpdateState {
         identifier != null -> actionsDomainToDbIdMap[identifier.tempId]
             ?: throw IllegalStateException("Identifier is not found in action map for $identifier")
         else -> throw IllegalStateException("Database id can't be found for null action identifier")
+    }
+
+    fun addConditionGroupIdMapping(domainId: Long, dbId: Long) {
+        conditionGroupsDomainToDbIdMap[domainId] = dbId
+    }
+
+    fun getConditionGroupDbId(identifier: Identifier?): Long? = when {
+        identifier == null -> null
+        identifier.tempId == null && identifier.databaseId != 0L -> identifier.databaseId
+        else -> conditionGroupsDomainToDbIdMap[identifier.tempId]
+            ?: throw IllegalStateException("Identifier is not found in condition group map for $identifier")
     }
 }

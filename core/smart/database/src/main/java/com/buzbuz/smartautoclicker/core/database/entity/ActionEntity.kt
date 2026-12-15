@@ -98,6 +98,7 @@ data class ActionEntity(
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "type") val type: ActionType,
     @ColumnInfo(name = "is_if_false", defaultValue = "0") val isIfFalse: Boolean = false,
+    @ColumnInfo(name = "groupId") var groupId: Long? = null,
 
     // ActionType.CLICK & ActionType.GESTURE
     // No specific columns, specificities contained in GestureFingerEntity relation

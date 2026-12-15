@@ -27,6 +27,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.action.SetText
 import com.buzbuz.smartautoclicker.core.domain.model.action.SystemAction
 import com.buzbuz.smartautoclicker.core.domain.model.action.ToggleEvent
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.EditionRepository
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.usecase.counter.model.CounterReference
 
@@ -45,8 +46,8 @@ class GetCounterWriteReferencesUseCase @Inject constructor(
     private fun List<Event>.findCounterReferences(): Map<String, Set<CounterReference>> =
         buildMap {
             this@findCounterReferences.forEach { event ->
-                // The actions of both branches of the event can write counters
-                (event.actions + event.actionsFalse).getActionsCounterReferences(event).forEach { (counterName, references) ->
+                // The actions of all the branches and condition groups of the event can write counters
+                event.getAllActions().getActionsCounterReferences(event).forEach { (counterName, references) ->
                     addReferences(counterName, references)
                 }
             }

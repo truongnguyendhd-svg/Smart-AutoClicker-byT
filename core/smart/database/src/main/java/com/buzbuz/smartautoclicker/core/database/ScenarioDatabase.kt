@@ -19,6 +19,7 @@ package com.buzbuz.smartautoclicker.core.database
 import androidx.room.RoomDatabase
 import com.buzbuz.smartautoclicker.core.database.dao.ActionDao
 import com.buzbuz.smartautoclicker.core.database.dao.ConditionDao
+import com.buzbuz.smartautoclicker.core.database.dao.ConditionGroupDao
 import com.buzbuz.smartautoclicker.core.database.dao.CountersDao
 import com.buzbuz.smartautoclicker.core.database.dao.EventDao
 import com.buzbuz.smartautoclicker.core.database.dao.ScenarioDao
@@ -31,6 +32,8 @@ abstract class ScenarioDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
     /** The data access object for the conditions in the database. */
     abstract fun conditionDao(): ConditionDao
+    /** The data access object for the condition groups in the database. */
+    abstract fun conditionGroupDao(): ConditionGroupDao
     /** The data access object for the actions in the database. */
     abstract fun actionDao(): ActionDao
     /** The data access object for the counters in the database. */

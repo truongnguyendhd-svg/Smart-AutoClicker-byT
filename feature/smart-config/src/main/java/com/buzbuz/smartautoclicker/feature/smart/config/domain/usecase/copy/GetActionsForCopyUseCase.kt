@@ -21,6 +21,7 @@ import com.buzbuz.smartautoclicker.core.base.di.HiltCoroutineDispatchers.IO
 import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.core.domain.IRepository
 import com.buzbuz.smartautoclicker.core.domain.model.action.Action
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.EditionRepository
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.usecase.copy.model.ActionsForCopy
 
@@ -49,7 +50,7 @@ class GetActionsForCopyUseCase @Inject constructor(
 
     private val editedScenarioActions: Flow<List<Action>> = editionRepository.editionState.allEditedEventsFlow
         .map { events ->
-            events.fold(initial = emptyList()) { acc, current -> acc + current.actions + current.actionsFalse }
+            events.fold(initial = emptyList()) { acc, current -> acc + current.getAllActions() }
         }
 
     private val allActions: Flow<List<Action>> = smartRepository.allActions

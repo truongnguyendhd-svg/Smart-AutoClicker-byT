@@ -161,7 +161,7 @@ internal object ConditionTestsData {
         name: String = CONDITION_NAME,
         broadcastAction: String = CONDITION_BROADCAST_ACTION,
         eventId: Long
-    ) = ConditionEntity(id, eventId, name, ConditionType.ON_BROADCAST_RECEIVED, 0, broadcastAction = broadcastAction)
+    ) = ConditionEntity(id, eventId, null, name, ConditionType.ON_BROADCAST_RECEIVED, 0, broadcastAction = broadcastAction)
 
     fun getNewBroadcastReceivedCondition(
         id: Long = CONDITION_ID,
@@ -177,7 +177,7 @@ internal object ConditionTestsData {
         counterOperator: ComparisonOperation = CONDITION_COUNTER_OPERATION,
         counterValue: Double = CONDITION_COUNTER_VALUE,
         eventId: Long
-    ) = ConditionEntity(id, eventId, name, ConditionType.ON_COUNTER_REACHED, counterName = counterName,
+    ) = ConditionEntity(id, eventId, null, name, ConditionType.ON_COUNTER_REACHED, counterName = counterName,
         counterComparisonOperation = counterOperator.toEntity(), priority = 0, counterValue = counterValue,
         counterOperationValueType = CounterOperationValueType.NUMBER,
     )
@@ -198,7 +198,7 @@ internal object ConditionTestsData {
         timerValueMs: Long = CONDITION_TIMER_MS,
         restartWhenReached: Boolean = true,
         eventId: Long
-    ) = ConditionEntity(id, eventId, name, ConditionType.ON_TIMER_REACHED, 0, timerValueMs = timerValueMs, restartWhenReached = restartWhenReached)
+    ) = ConditionEntity(id, eventId, null, name, ConditionType.ON_TIMER_REACHED, 0, timerValueMs = timerValueMs, restartWhenReached = restartWhenReached)
 
     fun getNewTimerReachedCondition(
         id: Long = CONDITION_ID,

@@ -35,6 +35,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
 import com.buzbuz.smartautoclicker.core.domain.model.condition.TriggerCondition
 import com.buzbuz.smartautoclicker.core.domain.model.counter.CounterOperationValue
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.EditionRepository
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.usecase.counter.model.CounterReference
 import kotlinx.coroutines.flow.Flow
@@ -56,8 +57,14 @@ class GetCounterReadReferencesUseCase @Inject constructor(
                 event.conditions.getConditionsCounterReadReferences(event).forEach { (counterName, references) ->
                     addReferences(counterName, references)
                 }
-                // The actions of both branches of the event can reference counters
-                (event.actions + event.actionsFalse).getActionsCounterReferences(event).forEach { (counterName, references) ->
+                // The conditions of the condition groups of the event can also reference counters
+                event.conditionGroups.forEach { group ->
+                    group.conditions.getConditionsCounterReadReferences(event).forEach { (counterName, references) ->
+                        addReferences(counterName, references)
+                    }
+                }
+                // The actions of all the branches and condition groups of the event can reference counters
+                event.getAllActions().getActionsCounterReferences(event).forEach { (counterName, references) ->
                     addReferences(counterName, references)
                 }
             }

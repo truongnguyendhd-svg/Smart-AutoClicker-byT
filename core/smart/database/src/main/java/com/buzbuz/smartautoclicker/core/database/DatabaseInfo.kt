@@ -20,7 +20,7 @@ import androidx.annotation.StringDef
 
 /** Defines the different tables in the database. */
 @StringDef(
-    SCENARIO_TABLE, EVENT_TABLE, ACTION_TABLE, CONDITION_TABLE, END_CONDITION_TABLE,
+    SCENARIO_TABLE, EVENT_TABLE, ACTION_TABLE, CONDITION_TABLE, CONDITION_GROUP_TABLE, END_CONDITION_TABLE,
     INTENT_EXTRA_TABLE, EVENT_TOGGLE_TABLE, TUTORIAL_SUCCESS_TABLE, SCENARIO_USAGE_TABLE, COUNTERS_TABLE,
     GESTURE_FINGER_TABLE, GESTURE_FINGER_MOTION_TABLE,
 )
@@ -31,6 +31,7 @@ internal const val SCENARIO_TABLE = "scenario_table"
 internal const val EVENT_TABLE = "event_table"
 internal const val ACTION_TABLE = "action_table"
 internal const val CONDITION_TABLE = "condition_table"
+internal const val CONDITION_GROUP_TABLE = "condition_group_table"
 internal const val INTENT_EXTRA_TABLE = "intent_extra_table"
 internal const val EVENT_TOGGLE_TABLE = "event_toggle_table"
 internal const val TUTORIAL_SUCCESS_TABLE = "tutorial_success_table"
@@ -43,4 +44,4 @@ internal const val GESTURE_FINGER_MOTION_TABLE = "gesture_finger_motion_table"
 internal const val END_CONDITION_TABLE = "end_condition_table"
 
 /** Current version of the database. */
-const val DATABASE_VERSION = 26
+const val DATABASE_VERSION = 27

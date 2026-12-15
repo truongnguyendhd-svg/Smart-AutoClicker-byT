@@ -19,6 +19,7 @@ package com.buzbuz.smartautoclicker.feature.smart.config.ui.common.uistate.event
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.feature.smart.config.R
 
 
@@ -46,8 +47,8 @@ fun ScreenEvent.toUiImageEvent(inError: Boolean): UiImageEvent {
     return UiImageEvent(
         event = this,
         name = name,
-        conditionsCountText = conditions.size.toString(),
-        actionsCountText = actions.size.toString(),
+        conditionsCountText = (conditions + conditionGroups.flatMap { it.conditions }).size.toString(),
+        actionsCountText = getAllActions().size.toString(),
         enabledOnStartTextRes = enabledOnStartTextRes,
         enabledOnStartIconRes = enabledOnStartIconRes,
         haveError = inError,

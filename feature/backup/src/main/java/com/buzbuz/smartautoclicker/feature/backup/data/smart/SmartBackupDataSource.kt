@@ -85,7 +85,8 @@ internal class SmartBackupDataSource(
         Log.i(TAG, "Verifying smart scenario ${backup.scenario.scenario.id}")
 
         backup.scenario.events.forEach { event ->
-            if (event.actions.isEmpty()) {
+            // The actions can be empty if the event only has nested condition groups holding its actions
+            if (event.actions.isEmpty() && event.conditionGroups.isEmpty()) {
                 Log.w(TAG, "Invalid scenario, action list is empty.")
                 return null
             }

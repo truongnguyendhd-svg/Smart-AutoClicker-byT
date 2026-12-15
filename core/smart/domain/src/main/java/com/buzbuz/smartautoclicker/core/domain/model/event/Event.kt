@@ -25,10 +25,11 @@ import com.buzbuz.smartautoclicker.core.base.interfaces.areComplete
 import com.buzbuz.smartautoclicker.core.domain.model.AND
 import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
+import com.buzbuz.smartautoclicker.core.domain.model.condition.Condition
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.ConditionOperator
 import com.buzbuz.smartautoclicker.core.domain.model.action.Click
 import com.buzbuz.smartautoclicker.core.domain.model.action.position.Position
-import com.buzbuz.smartautoclicker.core.domain.model.condition.Condition
 import com.buzbuz.smartautoclicker.core.domain.model.condition.TriggerCondition
 
 sealed class Event: Identifiable, Completable {
@@ -52,6 +53,13 @@ sealed class Event: Identifiable, Completable {
     abstract val actionsFalse: List<Action>
     /** The list of conditions to fulfill to execute the [actions].  */
     abstract val conditions: List<Condition>
+    /**
+     * All the condition groups nested in the branches of this event, as a flat list. The tree is defined by the
+     * parent identifier of each group; see [ConditionGroup] for the details of the evaluation.
+     *
+     * Only [ScreenEvent] supports it.
+     */
+    abstract val conditionGroups: List<ConditionGroup>
 
     @Suppress("UNCHECKED_CAST")
     fun copyBase(
@@ -63,21 +71,40 @@ sealed class Event: Identifiable, Completable {
         actions: List<Action> = this.actions,
         actionsFalse: List<Action> = this.actionsFalse,
         conditions: List<Condition> = this.conditions,
+        conditionGroups: List<ConditionGroup> = this.conditionGroups,
     ): Event =
         when (this) {
             is ScreenEvent -> copy(id = id, scenarioId = scenarioId, name = name, conditionOperator = conditionOperator,
                 enabledOnStart = enabledOnStart, actions = actions, actionsFalse = actionsFalse,
-                conditions = conditions as List<ScreenCondition.Image>)
+                conditions = conditions as List<ScreenCondition.Image>, conditionGroups = conditionGroups)
             is TriggerEvent -> copy(id = id, scenarioId = scenarioId, name = name, conditionOperator = conditionOperator,
-                enabledOnStart = enabledOnStart, actions = actions, conditions = conditions as List<TriggerCondition>)
+                enabledOnStart = enabledOnStart, actions = actions, conditions = conditions as List<TriggerCondition>,
+                conditionGroups = conditionGroups)
         }
 
     @CallSuper
     override fun isComplete(): Boolean =
-        name.isNotEmpty() && actions.isNotEmpty() && actions.areComplete() &&
-                actionsFalse.areComplete() &&
-                conditions.isNotEmpty() && conditions.areComplete()
+        name.isNotEmpty() && conditions.isNotEmpty() && conditions.areComplete() &&
+                actions.areComplete() && actionsFalse.areComplete() &&
+                conditionGroups.areComplete() &&
+                // The "if true" branch must have a content: either actions of its own, or nested condition groups
+                (actions.isNotEmpty() || getTrueBranchConditionGroups().isNotEmpty())
 }
+
+/**
+ * Collect all the actions of this event, whichever branch or condition group they belong to.
+ * Order is not relevant; use it for validation and reference cleaning only.
+ */
+fun Event.getAllActions(): List<Action> =
+    actions + actionsFalse + conditionGroups.flatMap { it.actions + it.actionsFalse }
+
+/** @return the condition groups directly nested in the "if true" branch of this event, in evaluation order. */
+fun Event.getTrueBranchConditionGroups(): List<ConditionGroup> =
+    conditionGroups.filter { it.parentGroupId == null && !it.isFalseBranch }
+
+/** @return the condition groups directly nested in the "if false" branch of this event, in evaluation order. */
+fun Event.getFalseBranchConditionGroups(): List<ConditionGroup> =
+    conditionGroups.filter { it.parentGroupId == null && it.isFalseBranch }
 
 /**
  * Event of a scenario.
@@ -92,6 +119,7 @@ data class ScreenEvent(
     override val actions: List<Action> = emptyList(),
     override val conditions: List<ScreenCondition> =  emptyList(),
     override val actionsFalse: List<Action> = emptyList(),
+    override val conditionGroups: List<ConditionGroup> = emptyList(),
     override val enabledOnStart: Boolean = true,
     override var priority: Int,
     val keepDetecting: Boolean,
@@ -102,7 +130,7 @@ data class ScreenEvent(
     override fun isComplete(): Boolean {
         if (!super.isComplete()) return false
 
-        actions.forEach { action ->
+        getAllActions().forEach { action ->
             if (conditionOperator == AND && action is Click && !action.isClickOnConditionValid()) return false
         }
 
@@ -119,6 +147,7 @@ data class TriggerEvent(
     override val actions: List<Action> = emptyList(),
     override val conditions: List<TriggerCondition> =  emptyList(),
     override val actionsFalse: List<Action> = emptyList(),
+    override val conditionGroups: List<ConditionGroup> = emptyList(),
     override val enabledOnStart: Boolean = true,
 ) : Event() {
 

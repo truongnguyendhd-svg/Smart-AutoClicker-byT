@@ -24,6 +24,7 @@ import com.buzbuz.smartautoclicker.core.domain.model.action.Action
 import com.buzbuz.smartautoclicker.core.domain.model.action.toggleevent.EventToggle
 import com.buzbuz.smartautoclicker.core.domain.model.condition.ScreenCondition
 import com.buzbuz.smartautoclicker.core.domain.model.event.Event
+import com.buzbuz.smartautoclicker.core.domain.model.event.getAllActions
 import com.buzbuz.smartautoclicker.core.domain.model.event.ScreenEvent
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.EditionRepository
 import com.buzbuz.smartautoclicker.feature.smart.config.domain.usecase.copy.model.MissingCopyReference
@@ -145,14 +146,10 @@ class FixEventChildrenCopyViewModel @Inject constructor(
         val (resultingEvents, event) = this ?: return emptyList()
 
         return buildList {
-            event.conditions.forEach { condition ->
+            (event.conditions + event.conditionGroups.flatMap { it.conditions }).forEach { condition ->
                 add(getConditionMissingReferencesUseCase(condition, resultingEvents).toFixCopyUiItem(context))
             }
-            event.actions.forEach { action ->
-                add(getActionMissingReferencesUseCase(action, resultingEvents).toFixCopyUiItem(context))
-            }
-            // The actions of the "if false" branch can have missing references as well
-            event.actionsFalse.forEach { action ->
+            event.getAllActions().forEach { action ->
                 add(getActionMissingReferencesUseCase(action, resultingEvents).toFixCopyUiItem(context))
             }
         }

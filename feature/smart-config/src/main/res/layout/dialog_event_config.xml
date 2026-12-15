@@ -161,6 +161,27 @@
 
                     </FrameLayout>
 
+                    <com.google.android.material.divider.MaterialDivider
+                        style="@style/AppTheme.Widget.Divider.Horizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default"
+                        android:layout_marginTop="@dimen/margin_vertical_default" />
+
+                    <!-- Condition groups nested in the "if true" branch, evaluated after its actions -->
+                    <include layout="@layout/include_field_event_children"
+                        android:id="@+id/field_condition_groups_selector"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
+
+                    <include layout="@layout/include_field_selector"
+                        android:id="@+id/field_add_condition_group"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default" />
 
                 </LinearLayout>
 
@@ -211,6 +232,28 @@
                             android:layout_marginVertical="@dimen/margin_vertical_default" />
 
                     </FrameLayout>
+
+                    <com.google.android.material.divider.MaterialDivider
+                        style="@style/AppTheme.Widget.Divider.Horizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default"
+                        android:layout_marginTop="@dimen/margin_vertical_default" />
+
+                    <!-- Condition groups nested in the "if false" branch, evaluated after its actions -->
+                    <include layout="@layout/include_field_event_children"
+                        android:id="@+id/field_condition_groups_false_selector"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
+
+                    <include layout="@layout/include_field_selector"
+                        android:id="@+id/field_add_condition_group_false"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="@dimen/margin_horizontal_default" />
 
                 </LinearLayout>
 

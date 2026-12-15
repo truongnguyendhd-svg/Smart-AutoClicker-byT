@@ -52,6 +52,8 @@ import com.buzbuz.smartautoclicker.core.ui.bindings.fields.setTitle
 import com.buzbuz.smartautoclicker.core.ui.bindings.fields.setupDescriptions
 import com.buzbuz.smartautoclicker.feature.smart.config.R
 import com.buzbuz.smartautoclicker.feature.smart.config.databinding.DialogEventConfigBinding
+import com.buzbuz.smartautoclicker.feature.smart.config.databinding.IncludeFieldEventChildrenBinding
+import com.buzbuz.smartautoclicker.core.ui.databinding.IncludeFieldSelectorBinding
 import com.buzbuz.smartautoclicker.feature.smart.config.di.ScenarioConfigViewModelsEntryPoint
 import com.buzbuz.smartautoclicker.feature.smart.config.ui.action.brief.SmartActionsBriefMenu
 import com.buzbuz.smartautoclicker.feature.smart.config.ui.action.legacy.SmartActionsLegacyDialog
@@ -81,6 +83,9 @@ class EventDialog(
 
     private lateinit var viewBinding: DialogEventConfigBinding
 
+    /** The last ui state displayed, used to retrieve the identifiers of the displayed items on click. */
+    private var currentUiState: EventDialogUiState? = null
+
     override fun onCreateView(): ViewGroup {
         viewBinding = DialogEventConfigBinding.inflate(LayoutInflater.from(context)).apply {
             setupNavBar()
@@ -98,7 +103,8 @@ class EventDialog(
         setButtonVisibility(DialogNavigationButton.DELETE, View.VISIBLE)
 
         dialogTitle.setText(
-            if (viewModel.isConfiguringScreenEvent()) R.string.dialog_title_image_event
+            if (viewModel.isEditingConditionGroup()) R.string.dialog_title_condition_group
+            else if (viewModel.isConfiguringScreenEvent()) R.string.dialog_title_image_event
             else R.string.dialog_title_trigger_event
         )
 
@@ -106,7 +112,12 @@ class EventDialog(
             back()
         }
         buttonSave.setDebouncedOnClickListener {
-            onConfigComplete()
+            if (viewModel.isEditingConditionGroup()) {
+                // The changes are already applied to the edited event, just stop the group edition
+                viewModel.upsertEditedConditionGroup()
+            } else {
+                onConfigComplete()
+            }
             super.back()
         }
 
@@ -148,8 +159,8 @@ class EventDialog(
         }
 
         fieldCooldownCheckbox.apply {
-            setTitle(context.getString(R.string.field_event_cooldown_title))
-            setDescription(context.getString(R.string.field_event_cooldown_desc))
+            setTitle(context.resources.getString(R.string.field_event_cooldown_title))
+            setDescription(context.resources.getString(R.string.field_event_cooldown_desc))
             setOnClickListener(viewModel::toggleCooldownState)
         }
 
@@ -252,6 +263,12 @@ class EventDialog(
         }
 
         layoutActionsSelector.setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = false) } }
+
+        setupConditionGroupsCard(
+            groupsSelector = fieldConditionGroupsSelector,
+            addGroupSelector = fieldAddConditionGroup,
+            isFalseBranch = false,
+        )
     }
 
     /** Setups the card listing the actions executed when the event conditions are not fulfilled. */
@@ -274,6 +291,31 @@ class EventDialog(
         }
 
         layoutActionsFalseSelector.setOnClickListener { debounceUserInteraction { showActionsOverlay(isFalseBranch = true) } }
+
+        setupConditionGroupsCard(
+            groupsSelector = fieldConditionGroupsFalseSelector,
+            addGroupSelector = fieldAddConditionGroupFalse,
+            isFalseBranch = true,
+        )
+    }
+
+    /** Setups the list of the condition groups nested in one of the branches of the edited target. */
+    private fun setupConditionGroupsCard(
+        groupsSelector: IncludeFieldEventChildrenBinding,
+        addGroupSelector: IncludeFieldSelectorBinding,
+        isFalseBranch: Boolean,
+    ) {
+        groupsSelector.setAdapter(
+            EventChildrenCardsAdapter { index ->
+                showConditionGroupEdition(index, isFalseBranch)
+            }
+        )
+
+        addGroupSelector.apply {
+            setTitle(context.getString(R.string.message_add_condition_group_title))
+            setDescription(context.getString(R.string.message_add_condition_group_desc))
+            setOnClickListener { debounceUserInteraction { addConditionGroup(isFalseBranch) } }
+        }
     }
 
     override fun onDialogCreated(dialog: BottomSheetDialog) {
@@ -303,6 +345,20 @@ class EventDialog(
     }
 
     override fun back() {
+        if (viewModel.isEditingConditionGroup()) {
+            if (viewModel.hasUnsavedModifications()) {
+                context.showCloseWithoutSavingDialog {
+                    viewModel.dismissEditedConditionGroup()
+                    super.back()
+                }
+                return
+            }
+
+            viewModel.dismissEditedConditionGroup()
+            super.back()
+            return
+        }
+
         if (viewModel.hasUnsavedModifications()) {
             context.showCloseWithoutSavingDialog {
                 onDismiss()
@@ -322,13 +378,11 @@ class EventDialog(
 
     private fun updateUiState(state: EventDialogUiState?) {
         state ?: return
+        currentUiState = state
 
         // Generic views
         viewBinding.apply {
             layoutTopBar.setButtonEnabledState(DialogNavigationButton.SAVE, state.canBeSaved)
-
-            fieldEventName.setText(state.name)
-            fieldEventName.setError(state.nameError)
 
             fieldConditionsOperator.apply {
                 val index = if (state.conditionOperator == AND) 0 else 1
@@ -336,12 +390,7 @@ class EventDialog(
                 setDescription(index)
             }
 
-            fieldIsEnabled.apply {
-                setChecked(state.enabledOnStart)
-                setDescription(if (state.enabledOnStart) 1 else 0)
-            }
-
-            viewBinding.fieldActionsSelector.setItems(state.actionsItems)
+            fieldActionsSelector.setItems(state.actionsItems)
             if (state.actionsItems.isEmpty()) {
                 fieldActionsSelector.root.visibility = View.GONE
                 fieldEmptyActionsSelector.root.visibility = View.VISIBLE
@@ -362,13 +411,16 @@ class EventDialog(
     }
 
     private fun updateScreenEventUiState(uiState: EventDialogUiState.ScreenEvent) {
+        val editedGroup = uiState.editedGroup
+
         viewBinding.apply {
-            fieldKeepDetecting.root.visibility = View.VISIBLE
-            cooldownLayout.visibility = View.VISIBLE
-            dividerCooldown.visibility = View.VISIBLE
-            dividerKeepDetecting.visibility = View.VISIBLE
-            cardEventTest.visibility = View.VISIBLE
-            cardActionsFalse.visibility = View.VISIBLE
+            // The fields of the event itself are hidden when a condition group is edited
+            fieldEventName.root.visibility = if (editedGroup == null) View.VISIBLE else View.GONE
+            cardEventConfig.visibility = if (editedGroup == null) View.VISIBLE else View.GONE
+            cardEventTest.visibility = if (editedGroup == null) View.VISIBLE else View.GONE
+
+            fieldEventName.setText(uiState.name)
+            fieldEventName.setError(uiState.nameError)
 
             fieldKeepDetecting.apply {
                 setChecked(uiState.keepDetecting)
@@ -383,6 +435,11 @@ class EventDialog(
             dropdownCooldownTimeUnit.setSelectedItem(uiState.cooldownUnit)
 
             buttonTestEvent.setEnabled(uiState.canTryEvent)
+
+            fieldIsEnabled.apply {
+                setChecked(uiState.enabledOnStart)
+                setDescription(if (uiState.enabledOnStart) 1 else 0)
+            }
 
             fieldImageConditionsSelector.setItems(uiState.imageConditionsItems)
             if (uiState.imageConditionsItems.isEmpty()) {
@@ -406,6 +463,12 @@ class EventDialog(
                 fieldActionsFalseSelector.root.visibility = View.VISIBLE
                 fieldEmptyActionsFalseSelector.root.visibility = View.GONE
             }
+
+            updateConditionGroupsUi(
+                trueGroups = uiState.conditionGroupsItems,
+                falseGroups = uiState.conditionGroupsFalseItems,
+                canAddNested = editedGroup?.canAddNestedGroups ?: true,
+            )
         }
     }
 
@@ -429,7 +492,29 @@ class EventDialog(
                 fieldEmptyConditionsSelector.root.visibility = View.GONE
                 fieldEmptyConditionsSelector.setError(false)
             }
+
+            // Nested condition groups are not supported on trigger events
+            fieldConditionGroupsSelector.root.visibility = View.GONE
+            fieldAddConditionGroup.root.visibility = View.GONE
+            fieldConditionGroupsFalseSelector.root.visibility = View.GONE
+            fieldAddConditionGroupFalse.root.visibility = View.GONE
         }
+    }
+
+    /** Update the display of the condition groups nested in the branches of the edited target. */
+    private fun DialogEventConfigBinding.updateConditionGroupsUi(
+        trueGroups: List<EventChildrenItem>,
+        falseGroups: List<EventChildrenItem>,
+        canAddNested: Boolean,
+    ) {
+        fieldConditionGroupsSelector.setItems(trueGroups)
+        fieldConditionGroupsFalseSelector.setItems(falseGroups)
+
+        fieldConditionGroupsSelector.root.visibility = if (trueGroups.isEmpty()) View.GONE else View.VISIBLE
+        fieldConditionGroupsFalseSelector.root.visibility = if (falseGroups.isEmpty()) View.GONE else View.VISIBLE
+
+        fieldAddConditionGroup.root.visibility = if (canAddNested) View.VISIBLE else View.GONE
+        fieldAddConditionGroupFalse.root.visibility = if (canAddNested) View.VISIBLE else View.GONE
     }
 
     private fun onEventEditingStateChanged(isEditingScenario: Boolean) {
@@ -440,6 +525,12 @@ class EventDialog(
     }
 
     private fun onDeleteButtonClicked() {
+        if (viewModel.isEditingConditionGroup()) {
+            viewModel.deleteEditedConditionGroup()
+            super.back()
+            return
+        }
+
         if (viewModel.isEventHaveRelatedActions()) {
             context.showDeleteEventWithAssociatedActionsDialog {
                 onDelete()
@@ -485,6 +576,39 @@ class EventDialog(
                 hideCurrent = true,
             )
         }
+    }
+
+    /** Open the edition of the condition group nested in the provided branch of the edited target. */
+    private fun showConditionGroupEdition(index: Int, isFalseBranch: Boolean) {
+        val state = currentUiState ?: return
+        val groupItems = if (isFalseBranch) state.conditionGroupsFalseItems else state.conditionGroupsItems
+        if (index !in groupItems.indices) return
+
+        val groupId = groupItems[index].id ?: return
+        viewModel.startGroupEdition(groupId)
+        overlayManager.navigateTo(
+            context = context,
+            newOverlay = EventDialog(
+                onConfigComplete = onConfigComplete,
+                onDelete = onDelete,
+                onDismiss = onDismiss,
+            ),
+            hideCurrent = true,
+        )
+    }
+
+    /** Create a condition group nested in the provided branch of the edited target and open its edition. */
+    private fun addConditionGroup(isFalseBranch: Boolean) {
+        viewModel.addConditionGroup(isFalseBranch) ?: return
+        overlayManager.navigateTo(
+            context = context,
+            newOverlay = EventDialog(
+                onConfigComplete = onConfigComplete,
+                onDelete = onDelete,
+                onDismiss = onDismiss,
+            ),
+            hideCurrent = true,
+        )
     }
 
     private fun showTryElementMenu() {

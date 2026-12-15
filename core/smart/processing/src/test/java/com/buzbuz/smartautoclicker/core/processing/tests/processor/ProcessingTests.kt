@@ -19,10 +19,13 @@ package com.buzbuz.smartautoclicker.core.processing.tests.processor
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.buzbuz.smartautoclicker.core.base.identifier.Identifier
 import com.buzbuz.smartautoclicker.core.common.actions.AndroidActionExecutor
 import com.buzbuz.smartautoclicker.core.detection.ImageDetector
+import com.buzbuz.smartautoclicker.core.domain.model.AND
 import com.buzbuz.smartautoclicker.core.domain.model.action.ChangeCounter.OperationType
 import com.buzbuz.smartautoclicker.core.domain.model.action.ToggleEvent
+import com.buzbuz.smartautoclicker.core.domain.model.condition.ConditionGroup
 import com.buzbuz.smartautoclicker.core.domain.model.counter.ComparisonOperation.EQUALS
 import com.buzbuz.smartautoclicker.core.domain.model.counter.Counter
 import com.buzbuz.smartautoclicker.core.processing.data.processor.ScenarioProcessor
@@ -31,6 +34,7 @@ import com.buzbuz.smartautoclicker.core.processing.utils.anyNotNull
 import com.buzbuz.smartautoclicker.core.processing.domain.SmartProcessingListener
 import junit.framework.TestCase.assertFalse
 import junit.framework.TestCase.assertTrue
+import org.junit.Assert.assertEquals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -689,5 +693,185 @@ class ProcessingTests {
         // Then: Should not crash (ConcurrentModification), event1 is fulfilled, event2 is disabled by event1
         mockProcessingListener.verifyTriggerEventFulfilled(testEvent1, true)
         mockProcessingListener.verifyTriggerEventNotProcessed(testEvent2)
+    }
+
+    /**
+     * Use case: 1 event with a nested condition group in its "if true" branch, containing itself a group in its
+     * own "if true" branch.
+     *
+     * Frame 1: all conditions are detected. The root actions are executed, then the "if true" actions of the group
+     * are, then the ones of the nested group.
+     * Frame 2 (new processor): the event condition is detected but the group condition is not. The "if false"
+     * actions of the group are executed and the nested group is not evaluated.
+     */
+    @Test
+    fun `Nested condition groups execute the actions of the selected branch`() = runTest {
+        val scenarioId = testsData.newScenarioId()
+        val eventId = testsData.newEventId()
+
+        val conditionEvent = testsData.newTestImageCondition(eventId)
+        val conditionGroup = testsData.newTestImageCondition(eventId)
+        val conditionNested = testsData.newTestImageCondition(eventId)
+
+        val groupId = Identifier(databaseId = 901L)
+        val nestedGroupId = Identifier(databaseId = 902L)
+        val nestedGroup = ConditionGroup(
+            id = nestedGroupId,
+            eventId = eventId,
+            parentGroupId = groupId,
+            conditionOperator = AND,
+            isFalseBranch = false,
+            priority = 0,
+            conditions = listOf(conditionNested.imageCondition),
+            actions = listOf(testsData.newCounterAction(eventId, "nestedTrue", OperationType.ADD, 1.0)),
+            actionsFalse = listOf(testsData.newCounterAction(eventId, "nestedFalse", OperationType.ADD, 1.0)),
+        )
+        val group = ConditionGroup(
+            id = groupId,
+            eventId = eventId,
+            parentGroupId = null,
+            conditionOperator = AND,
+            isFalseBranch = false,
+            priority = 0,
+            conditions = listOf(conditionGroup.imageCondition),
+            actions = listOf(testsData.newCounterAction(eventId, "groupTrue", OperationType.ADD, 1.0)),
+            actionsFalse = listOf(testsData.newCounterAction(eventId, "groupFalse", OperationType.ADD, 1.0)),
+        )
+
+        val testEvent = testsData.newTestImageEvent(
+            eventId = eventId,
+            scenarioId = scenarioId,
+            conditions = listOf(conditionEvent),
+            actions = listOf(testsData.newCounterAction(eventId, "root", OperationType.ADD, 1.0)),
+        ).copy(conditionGroups = listOf(group, nestedGroup))
+
+        val testScenario = testsData.newTestScenario(
+            scenarioId = scenarioId,
+            screenEvents = listOf(testEvent),
+            counters = listOf(
+                Counter("root", 0.0, scenarioId),
+                Counter("groupTrue", 0.0, scenarioId),
+                Counter("groupFalse", 0.0, scenarioId),
+                Counter("nestedTrue", 0.0, scenarioId),
+                Counter("nestedFalse", 0.0, scenarioId),
+            ),
+        )
+
+        mockBitmapSupplier.apply {
+            mockBitmapProviding(conditionEvent)
+            mockBitmapProviding(conditionGroup)
+            mockBitmapProviding(conditionNested)
+        }
+        mockScalingManager.apply {
+            mockScaling(conditionEvent)
+            mockScaling(conditionGroup)
+            mockScaling(conditionNested)
+        }
+
+        // When: frame 1 — all conditions detected, the whole tree is evaluated
+        mockImageDetector.mockAllDetectionResult(
+            testConditions = listOf(conditionEvent, conditionGroup, conditionNested),
+            areAllDetected = true,
+        )
+        scenarioProcessor = createScenarioProcessor(testScenario)
+        scenarioProcessor.process(testsData.newMockedScreenBitmap())
+
+        // Then: root, "if true" of the group and "if true" of the nested group have been executed
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("root"))
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("groupTrue"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("groupFalse"))
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("nestedTrue"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("nestedFalse"))
+
+        // When: frame 2 — event condition detected, group condition not detected
+        mockImageDetector.mockDetectionResult(conditionEvent, true)
+        mockImageDetector.mockDetectionResult(conditionGroup, false)
+        mockImageDetector.mockDetectionResult(conditionNested, true)
+        scenarioProcessor = createScenarioProcessor(testScenario)
+        scenarioProcessor.process(testsData.newMockedScreenBitmap())
+
+        // Then: root executed, group "if false" executed, nested group not evaluated
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("root"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("groupTrue"))
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("groupFalse"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("nestedTrue"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("nestedFalse"))
+    }
+
+    /**
+     * Use case: 1 event with no "if false" actions of its own, but a condition group nested in its "if false"
+     * branch.
+     *
+     * Frame 1: the event conditions are not detected. The group in the "if false" branch is evaluated and its
+     * "if true" actions are executed.
+     * Frame 2 (new processor): the event conditions are detected. The group in the "if false" branch is not
+     * evaluated.
+     */
+    @Test
+    fun `Condition groups nested in the if false branch are evaluated on unfulfilled frames`() = runTest {
+        val scenarioId = testsData.newScenarioId()
+        val eventId = testsData.newEventId()
+
+        val conditionEvent = testsData.newTestImageCondition(eventId)
+        val conditionGroup = testsData.newTestImageCondition(eventId)
+
+        val group = ConditionGroup(
+            id = Identifier(databaseId = 901L),
+            eventId = eventId,
+            parentGroupId = null,
+            conditionOperator = AND,
+            isFalseBranch = true,
+            priority = 0,
+            conditions = listOf(conditionGroup.imageCondition),
+            actions = listOf(testsData.newCounterAction(eventId, "groupTrue", OperationType.ADD, 1.0)),
+            actionsFalse = listOf(testsData.newCounterAction(eventId, "groupFalse", OperationType.ADD, 1.0)),
+        )
+
+        val testEvent = testsData.newTestImageEvent(
+            eventId = eventId,
+            scenarioId = scenarioId,
+            conditions = listOf(conditionEvent),
+            actions = listOf(testsData.newCounterAction(eventId, "root", OperationType.ADD, 1.0)),
+        ).copy(conditionGroups = listOf(group))
+
+        val testScenario = testsData.newTestScenario(
+            scenarioId = scenarioId,
+            screenEvents = listOf(testEvent),
+            counters = listOf(
+                Counter("root", 0.0, scenarioId),
+                Counter("groupTrue", 0.0, scenarioId),
+                Counter("groupFalse", 0.0, scenarioId),
+            ),
+        )
+
+        mockBitmapSupplier.apply {
+            mockBitmapProviding(conditionEvent)
+            mockBitmapProviding(conditionGroup)
+        }
+        mockScalingManager.apply {
+            mockScaling(conditionEvent)
+            mockScaling(conditionGroup)
+        }
+
+        // When: frame 1 — event condition not detected, the group of the "if false" branch is detected
+        mockImageDetector.mockDetectionResult(conditionEvent, false)
+        mockImageDetector.mockDetectionResult(conditionGroup, true)
+        scenarioProcessor = createScenarioProcessor(testScenario)
+        scenarioProcessor.process(testsData.newMockedScreenBitmap())
+
+        // Then: the "if true" actions of the group have been executed, nothing else
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("root"))
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("groupTrue"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("groupFalse"))
+
+        // When: frame 2 — event condition detected
+        mockImageDetector.mockDetectionResult(conditionEvent, true)
+        scenarioProcessor = createScenarioProcessor(testScenario)
+        scenarioProcessor.process(testsData.newMockedScreenBitmap())
+
+        // Then: the root actions are executed, the group of the "if false" branch is not evaluated
+        assertEquals(1.0, scenarioProcessor.processingState.getCounterValue("root"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("groupTrue"))
+        assertEquals(0.0, scenarioProcessor.processingState.getCounterValue("groupFalse"))
     }
 }

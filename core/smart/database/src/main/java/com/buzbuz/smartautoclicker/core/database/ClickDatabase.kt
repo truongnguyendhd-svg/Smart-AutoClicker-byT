@@ -21,6 +21,7 @@ import androidx.room.Database
 
 import com.buzbuz.smartautoclicker.core.database.entity.ActionEntity
 import com.buzbuz.smartautoclicker.core.database.entity.ConditionEntity
+import com.buzbuz.smartautoclicker.core.database.entity.ConditionGroupEntity
 import com.buzbuz.smartautoclicker.core.database.entity.CountersEntity
 import com.buzbuz.smartautoclicker.core.database.entity.EventEntity
 import com.buzbuz.smartautoclicker.core.database.entity.EventToggleEntity
@@ -40,6 +41,7 @@ import javax.inject.Singleton
         EventEntity::class,
         ScenarioEntity::class,
         ConditionEntity::class,
+        ConditionGroupEntity::class,
         IntentExtraEntity::class,
         EventToggleEntity::class,
         ScenarioStatsEntity::class,
